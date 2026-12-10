@@ -699,7 +699,7 @@ $('sform').onsubmit=e=>{
 
 /* ---------- voices ---------- */
 /* ---------- built-in voices: run inside the browser, downloaded once ---------- */
-const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_US-amy-medium','Amy, woman (American)'],['en_US-lessac-medium','Lessac, woman (American)']];
+const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_US-joe-medium','Joe, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_GB-northern_english_male-medium','Northern English man (British)']];
 let piperLib=null, piperAudio=null, piperUrl=null; const piperCache=new Map();
 const isPiper=()=>/^piper:/.test($('voice').value);
 const piperId=()=>$('voice').value.slice(6);
@@ -751,7 +751,7 @@ function loadVoices(){
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
-  else $('msg').textContent='Only one phone voice is available here. Open Voice & speed and pick a built-in voice at the bottom of the list: Ryan or Alan (men), Amy or Lessac (women).';
+  else $('msg').textContent='Only one phone voice is available here. Open Voice & speed and pick a built-in man's voice at the bottom of the list: Ryan, Joe, Alan or Northern English man.';
 }
 if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if(devVoiceCount()>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if(devVoiceCount()>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
