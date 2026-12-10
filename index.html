@@ -76,6 +76,11 @@ h1{font-family:var(--serif);font-weight:500;font-size:40px;line-height:1.1;margi
 .range output{font-variant-numeric:tabular-nums;font-size:12px;width:34px}
 .check{display:flex;align-items:center;gap:6px;font-size:13px}
 .check input{accent-color:var(--accent)}
+.cmdlist{font-size:13px;flex-basis:100%}
+.cmdlist summary{cursor:pointer;font-weight:600;color:var(--accent);padding:4px 0}
+.cmdlist ul{margin:6px 0 4px;padding-left:18px;max-height:50vh;overflow:auto}
+.cmdlist li{margin:3px 0;line-height:1.35}
+.cmdlist .say{color:var(--muted)}
 .msg{max-width:880px;margin:6px auto 0;font-size:12px;color:var(--muted)}
 .v.edited sup::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--edit);margin-left:3px;vertical-align:.2em}
 body.editing .v{outline:1px dashed var(--line);outline-offset:1px}
@@ -284,6 +289,7 @@ main{padding-block:28px var(--player-h,190px)}
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
       <label class="check"><input id="listen" type="checkbox"> &#127908; Hands-free voice commands</label>
       <span class="status" id="listenNote"></span>
+      <details class="cmdlist" id="cmdList"><summary>&#127908; Voice command list</summary><ul id="cmdItems"></ul></details>
       </div>
     </div>
     <p class="msg"><span id="editStatus" class="status"></span></p>
@@ -889,6 +895,13 @@ $('backBtn').onclick=backOne;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec=null, listenOn=false, lastCmd=0, actedOn=new Set();
 const COMMANDS=[   // longest phrases first
+  ['start chapter over', ()=>restartChapter(), 'Starting the chapter over (your progress is kept)'],
+  ['start over', ()=>restartChapter(), 'Starting the chapter over (your progress is kept)'],
+  ['restart', ()=>restartChapter(), 'Starting the chapter over (your progress is kept)'],
+  ['where i left off', ()=>goToSaved(), 'Going to your last saved place'],
+  ['left off', ()=>goToSaved(), 'Going to your last saved place'],
+  ['last save', ()=>goToSaved(), 'Going to your last saved place'],
+  ['my place', ()=>goToSaved(), 'Going to your last saved place'],
   ['next chapter', ()=>chapterJump(1), 'Next chapter'],
   ['previous chapter', ()=>chapterJump(-1), 'Previous chapter'],
   ['last chapter', ()=>chapterJump(-1), 'Previous chapter'],
@@ -906,6 +919,11 @@ const COMMANDS=[   // longest phrases first
   ['slower', ()=>nudgeRate(-0.1), 'Slower'],
   ['save', ()=>saveProg(true), 'Saved'],
 ];
+function readFromVerse(i){ stopRead(); if(V[i][0]+':'+V[i][1]!==cur.b+':'+cur.c){ cur={b:V[i][0],c:V[i][1]}; render(false); } startAt(i); }
+/* start the chapter over from verse 1; green read marks and saved progress are not touched */
+function restartChapter(){ if(!$('page').querySelector('.v')) render(); readFromVerse(chapterRange()[0]); }
+/* go to the stopping point set by the last Save and read from there */
+function goToSaved(){ const m=PROG.mark; if(m==null||!V[m]){ $('msg').textContent='No saved place yet. Press Save after reading to set one.'; return false; } readFromVerse(m); return true; }
 function playIfStopped(){ if(!(reading&&!paused)) $('play').click(); }
 function forwardOne(){
   let t=(reading||paused)?pos+1:(resumeAt!=null?resumeAt+1:chapterRange()[0]+1);
@@ -922,13 +940,13 @@ function nudgeRate(d){ const r=$('rate'); r.value=Math.min(2,Math.max(0.5,(+r.va
 function nowSpoken(){ const a=[]; if(reading||paused){ if(V[pos]) a.push(txt(pos)); if(V[pos-1]) a.push(txt(pos-1)); } return a.join(' ').toLowerCase(); }
 /* "Bible" is never read aloud (it is not in the Bible text), so saying it pauses the reading at once and waits for a command */
 let awaiting=false, awaitWasReading=false, awaitTimer=null;
-const SOUNDALIKE={'backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
+const SOUNDALIKE={'re start':'restart','start all over':'start over','start it over':'start over','start the chapter over':'start chapter over','where i left of':'where i left off','left of':'left off','last saved':'last save','my spot':'my place','backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
 function beep(){ try{ const A=window.AudioContext||window.webkitAudioContext; const c=beep.ctx||(beep.ctx=new A()); const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; g.gain.value=0.15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.15); }catch(e){} }
 function startAwait(){
   if(awaiting) return;
   awaiting=true; awaitWasReading=reading&&!paused;
   if(awaitWasReading) $('play').click();          // pause so the microphone can hear you clearly
-  beep(); $('msg').textContent='Listening… say a command (back up, repeat, pause, stop, next chapter, faster, slower, save).';
+  beep(); $('msg').textContent='Listening… say a command (back up, start over, where I left off, repeat, pause, stop, next chapter, faster, slower, save).';
   clearTimeout(awaitTimer); awaitTimer=setTimeout(()=>endAwait(true),5000);
 }
 function endAwait(resume){ clearTimeout(awaitTimer); const was=awaitWasReading; awaiting=false; awaitWasReading=false; if(resume&&was&&paused) $('play').click(); }
@@ -947,9 +965,9 @@ function hearCommand(said, idx){
     actedOn.add(key); lastCmd=Date.now();
     const wasWaiting=awaiting, resumeAfter=awaitWasReading && !/^(pause|stop|save)$/.test(phrase);
     if(wasWaiting) endAwait(false);
-    act();
+    const ok=act();
     if(wasWaiting && resumeAfter && !(reading&&!paused) && !/chapter/.test(phrase)) $('play').click();
-    $('msg').textContent='Heard “'+phrase+'”: '+label+'.';
+    if(ok!==false) $('msg').textContent='Heard “'+phrase+'”: '+label+'.';
     return;
   }
   if(saidBible && !actedOn.has(idx+'|bible')){ actedOn.add(idx+'|bible'); startAwait(); }
@@ -968,10 +986,11 @@ function startListening(){
     rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },50); };
   }
   try{ rec.start(); }catch(e){}
-  listenStatus('Listening. Say “Bible” to pause and give a command, or just say: back up, repeat, pause, play, stop, next chapter, previous chapter, faster, slower, save.');
+  listenStatus('Listening. Say “Bible” to pause and give a command. See the Voice command list below.');
   store('bible-listen','1');
 }
 function stopListening(){ listenOn=false; if(rec){ try{ rec.stop(); }catch(e){} } listenStatus(''); store('bible-listen','0'); }
+(function(){ const g=[[['Bible'],'Pause and listen for a command (say it first, then the command)']]; const seen={}; for(const [p,,l] of COMMANDS){ const k=l.replace(/ \(.*\)$/,''); if(!seen[k]){ seen[k]=[]; g.push([seen[k],k]); } seen[k].push(p); } $('cmdItems').innerHTML=g.map(([p,l])=>'<li><b>'+l+'</b> <span class="say">— say: '+[].concat(p).map(x=>'“'+x+'”').join(', ')+'</span></li>').join(''); })();
 $('listen').onchange=()=>{ $('listen').checked ? startListening() : stopListening(); };
 if(!SR){ $('listen').disabled=true; listenStatus('Voice commands need Chrome or Edge.'); }
 else if(load('bible-listen')==='1'){   // turn voice commands back on automatically
