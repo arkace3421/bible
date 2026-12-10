@@ -708,7 +708,8 @@ function loadVoices(){
   if(!vs.length) sel.appendChild(new Option('Default voice',''));
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
-  if(n) $('msg').textContent=`${n} English voice${n===1?'':'s'} on this device. Click any verse to start reading from there.`;
+  if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
+  else $('msg').textContent='Only one voice is available here. For more voices, open arkace3421.github.io/bible in Safari or Chrome on your phone, not inside another app.';
 }
 if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); ['pointerdown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{ if($('voice').options.length<2) loadVoices(); },{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
