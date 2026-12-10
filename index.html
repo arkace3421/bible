@@ -713,7 +713,7 @@ function loadVoices(){
 }
 if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if($('voice').options.length>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if($('voice').options.length>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
-$('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} };
+$('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} else { try{ synth.cancel(); const u=new SpeechSynthesisUtterance('The Lord is my shepherd; I shall not want.'); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); $('msg').textContent='Playing a sample of '+($('voice').selectedOptions[0]||{}).textContent+'. Pick another voice to hear it.'; }catch(e){} } };
 function showRate(){ $('rateOut').textContent=(+$('rate').value).toFixed(2)+'×'; $('pitchOut').textContent=(+$('pitch').value).toFixed(2); }
 $('rate').oninput=()=>{ showRate(); store('kjv-rate',$('rate').value); };
 $('pitch').oninput=()=>{ showRate(); store('kjv-pitch',$('pitch').value); };
