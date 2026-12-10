@@ -700,7 +700,7 @@ $('sform').onsubmit=e=>{
 function loadVoices(){
   if(!synth){ $('msg').textContent='This browser does not support read-aloud. Try Chrome, Edge or Safari.'; $('play').disabled=true; return; }
   let vs=synth.getVoices();
-  if(!$('allv').checked) vs=vs.filter(v=>/^en/i.test(v.lang));
+  if(!$('allv').checked){ const en=vs.filter(v=>/^en/i.test(v.lang)); if(en.length) vs=en; }
   vs.sort((a,b)=>(a.lang.localeCompare(b.lang))||a.name.localeCompare(b.name));
   const sel=$('voice'), prev=sel.value||load('kjv-voice');
   sel.innerHTML='';
@@ -710,7 +710,7 @@ function loadVoices(){
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n) $('msg').textContent=`${n} English voice${n===1?'':'s'} on this device. Click any verse to start reading from there.`;
 }
-if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; }
+if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); ['pointerdown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{ if($('voice').options.length<2) loadVoices(); },{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
 $('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} };
 function showRate(){ $('rateOut').textContent=(+$('rate').value).toFixed(2)+'×'; $('pitchOut').textContent=(+$('pitch').value).toFixed(2); }
