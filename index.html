@@ -305,6 +305,7 @@ const txt = i => (EDITS[key(i)] ?? V[i][3]);    // per book
 let cur = {b:1, c:1};
 let reading = false, paused = false, pos = 0, list = [];
 const synth = window.speechSynthesis;
+if(synth){ const _cancel=synth.cancel.bind(synth); try{ synth.cancel=()=>{ try{ piperStop(); }catch(e){} _cancel(); }; }catch(e){} }
 
 function store(k, v){ try{ localStorage.setItem(k, v) }catch(e){} }
 function load(k){ try{ return localStorage.getItem(k) }catch(e){ return null } }
@@ -697,6 +698,46 @@ $('sform').onsubmit=e=>{
 };
 
 /* ---------- voices ---------- */
+/* ---------- built-in voices: run inside the browser, downloaded once ---------- */
+const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_US-amy-medium','Amy, woman (American)'],['en_US-lessac-medium','Lessac, woman (American)']];
+let piperLib=null, piperAudio=null, piperUrl=null; const piperCache=new Map();
+const isPiper=()=>/^piper:/.test($('voice').value);
+const piperId=()=>$('voice').value.slice(6);
+const piperName=id=>((PIPER.find(x=>x[0]===id)||['',''])[1]);
+const devVoiceCount=()=>$('voice').querySelectorAll('option:not([data-piper])').length;
+function addPiper(sel){ const g=document.createElement('optgroup'); g.label='Built-in voices (one-time download, about 60 MB each)'; PIPER.forEach(([id,name])=>{ const o=new Option(name,'piper:'+id); o.dataset.piper='1'; g.appendChild(o); }); sel.appendChild(g); }
+async function piperLoad(){ if(!piperLib) piperLib=await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm'); return piperLib; }
+function piperWav(text,id){
+  const k=id+'|'+text;
+  if(!piperCache.has(k)){
+    const p=(async()=>{ const t=await piperLoad(); return t.predict({text,voiceId:id}, pr=>{ if(pr&&pr.total){ $('msg').textContent='Downloading the '+piperName(id).split(',')[0]+' voice (one time only): '+Math.round(pr.loaded*100/pr.total)+'%'; } }); })();
+    p.catch(()=>piperCache.delete(k));
+    piperCache.set(k,p); if(piperCache.size>8) piperCache.delete(piperCache.keys().next().value);
+  }
+  return piperCache.get(k);
+}
+function piperStop(){ if(piperAudio){ piperAudio.onended=null; try{ piperAudio.pause(); }catch(e){} } }
+function piperPlayBlob(blob,onend){
+  piperStop(); if(piperUrl) URL.revokeObjectURL(piperUrl);
+  piperUrl=URL.createObjectURL(blob); if(!piperAudio) piperAudio=new Audio();
+  piperAudio.src=piperUrl; piperAudio.playbackRate=+$('rate').value||1; piperAudio.onended=onend;
+  return piperAudio.play();
+}
+async function piperPlay(i,my){
+  const id=piperId();
+  try{
+    const blob=await piperWav(txt(i),id);
+    if(my!==token) return;
+    if(i+1<V.length) piperWav(txt(i+1),id).catch(()=>{});   // get the next verse ready while this one plays
+    await piperPlayBlob(blob,()=>{ if(my===token){ markRead(i); } if(my===token && reading && !paused) speakFrom(i+1); });
+    if(/^Downloading|^Getting/.test($('msg').textContent)) $('msg').textContent='Reading with the built-in voice '+piperName(id)+'.';
+  }catch(e){ if(my===token){ $('msg').textContent='The built-in voice could not start ('+((e&&e.message)||e)+'). Check the internet connection, or pick another voice.'; stopRead(); } }
+}
+async function piperSample(){
+  const id=piperId(); $('msg').textContent='Getting the '+piperName(id).split(',')[0]+' voice ready…';
+  try{ const blob=await piperWav('The Lord is my shepherd; I shall not want.',id); await piperPlayBlob(blob,null); $('msg').textContent='Playing a sample of '+piperName(id)+'. Press Read aloud to read with it.'; }
+  catch(e){ $('msg').textContent='The built-in voice could not start ('+((e&&e.message)||e)+'). Check the internet connection.'; }
+}
 function loadVoices(){
   if(!synth){ $('msg').textContent='This browser does not support read-aloud. Try Chrome, Edge or Safari.'; $('play').disabled=true; return; }
   let vs=synth.getVoices();
@@ -706,14 +747,15 @@ function loadVoices(){
   sel.innerHTML='';
   vs.forEach(v=>sel.appendChild(new Option(`${v.name} (${v.lang})${v.localService?'':' · online'}`, v.voiceURI)));
   if(!vs.length) sel.appendChild(new Option('Default voice',''));
+  addPiper(sel);
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
-  else $('msg').textContent='Only one voice is available here (this browser lists '+synth.getVoices().length+'). Tap Read aloud once, then open Voice & speed again. If it stays at one, open arkace3421.github.io/bible in Safari or Chrome, not inside another app.';
+  else $('msg').textContent='Only one phone voice is available here. Open Voice & speed and pick a built-in voice at the bottom of the list: Ryan or Alan (men), Amy or Lessac (women).';
 }
-if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if($('voice').options.length>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if($('voice').options.length>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
+if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if(devVoiceCount()>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if(devVoiceCount()>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
-$('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} else { try{ synth.cancel(); const u=new SpeechSynthesisUtterance('The Lord is my shepherd; I shall not want.'); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); $('msg').textContent='Playing a sample of '+($('voice').selectedOptions[0]||{}).textContent+'. Pick another voice to hear it.'; }catch(e){} } };
+$('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} else if(isPiper()){ synth.cancel(); piperSample(); } else { try{ synth.cancel(); const u=new SpeechSynthesisUtterance('The Lord is my shepherd; I shall not want.'); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); $('msg').textContent='Playing a sample of '+($('voice').selectedOptions[0]||{}).textContent+'. Pick another voice to hear it.'; }catch(e){} } };
 function showRate(){ $('rateOut').textContent=(+$('rate').value).toFixed(2)+'×'; $('pitchOut').textContent=(+$('pitch').value).toFixed(2); }
 $('rate').oninput=()=>{ showRate(); store('kjv-rate',$('rate').value); };
 $('pitch').oninput=()=>{ showRate(); store('kjv-pitch',$('pitch').value); };
@@ -739,6 +781,7 @@ function speakFrom(i){
   if(el){ el.classList.add('on'); showVerse(el); }
   const v=V[i];
   $('now').textContent=`${BOOKS[v[0]-1]} ${v[1]}:${v[2]}`;
+  if(isPiper()){ piperPlay(i,my); return; }
   const u=new SpeechSynthesisUtterance(txt(i));
   const voice=synth.getVoices().find(x=>x.voiceURI===$('voice').value);
   if(voice){ u.voice=voice; u.lang=voice.lang; } else u.lang='en-US';
