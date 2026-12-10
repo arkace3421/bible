@@ -65,6 +65,9 @@ h1{font-family:var(--serif);font-weight:500;font-size:40px;line-height:1.1;margi
 .player{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--line);padding-inline:16px;padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.06)}
 .prow{max-width:880px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
 .transport{display:flex;gap:8px;align-items:center}
+.micnote{flex-basis:100%;margin:-2px 0 0;font-size:12px;line-height:1.3}
+.micnote:empty{display:none}
+.player.compact .msg{display:none}
 .play{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600;min-width:118px}
 .play:hover{border-color:var(--accent);filter:brightness(1.08)}
 .now{font-size:12px;color:var(--muted);min-width:120px;font-variant-numeric:tabular-nums}
@@ -281,6 +284,7 @@ main{padding-block:28px var(--player-h,190px)}
         <button id="saveBtn2" class="save2" title="Save your highlights, progress and place">Save</button>
         <button id="psetBtn" class="psetbtn" aria-expanded="false" aria-controls="pset" title="Voice, speed and pitch">Voice</button>
       </div>
+      <span class="status micnote" id="listenNote"></span>
       <span class="now" id="now"></span>
       <div class="pset" id="pset">
       <div class="field voice"><label for="voice">Voice</label><select id="voice"></select></div>
@@ -289,7 +293,6 @@ main{padding-block:28px var(--player-h,190px)}
       <label class="check"><input id="cont" type="checkbox" checked> Keep reading into next chapter</label>
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
       <label class="check"><input id="listen" type="checkbox"> &#127908; Hands-free voice commands</label>
-      <span class="status" id="listenNote"></span>
       <details class="cmdlist" id="cmdList"><summary>&#127908; Voice command list</summary><ul id="cmdItems"></ul></details>
       </div>
     </div>
@@ -872,6 +875,7 @@ function speakFrom(i){
   const v=V[i];
   $('now').textContent=`${BOOKS[v[0]-1]} ${v[1]}:${v[2]}`;
   autoPlace(i);
+  if(++playCount===4) collapsePlayer();
   if(isPiper()){ piperPlay(i,my); return; }
   const u=new SpeechSynthesisUtterance(txt(i));
   const voice=synth.getVoices().find(x=>x.voiceURI===$('voice').value);
@@ -944,7 +948,10 @@ function stopRead(){
   document.querySelectorAll('.v.on').forEach(x=>x.classList.remove('on'));
   $('now').textContent=''; setPlay();
 }
-function setPlay(){ keepAwake(reading&&!paused); $('play').innerHTML = reading&&!paused ? '&#10073;&#10073; Pause' : (paused ? '&#9654; Resume' : '&#9654; Play'); if(paused && V[pos]) $('now').textContent='Paused at '+BOOKS[V[pos][0]-1]+' '+V[pos][1]+':'+V[pos][2]; }
+/* after a few verses, fold away the Voice panel and tips so more Bible text shows; they come back when you pause or stop */
+var playCount=0;
+function collapsePlayer(){ const p=$('pset'); if(p.classList.contains('open')){ p.classList.remove('open'); $('psetBtn').setAttribute('aria-expanded','false'); } document.querySelector('.player').classList.add('compact'); setTimeout(layoutVars,0); }
+function setPlay(){ if(!(reading&&!paused)){ playCount=0; const pl=document.querySelector('.player'); if(pl.classList.contains('compact')){ pl.classList.remove('compact'); setTimeout(layoutVars,0); } } keepAwake(reading&&!paused); $('play').innerHTML = reading&&!paused ? '&#10073;&#10073; Pause' : (paused ? '&#9654; Resume' : '&#9654; Play'); if(paused && V[pos]) $('now').textContent='Paused at '+BOOKS[V[pos][0]-1]+' '+V[pos][1]+':'+V[pos][2]; }
 $('play').onclick=()=>{
   if(!synth) return;
   if(reading && !paused){ paused=true; token++; synth.cancel(); setPlay(); return; }
