@@ -894,8 +894,6 @@ const COMMANDS=[   // longest phrases first
   ['last chapter', ()=>chapterJump(-1), 'Previous chapter'],
   ['back up', ()=>backOne(), 'Back one verse'],
   ['go back', ()=>backOne(), 'Back one verse'],
-  ['next', ()=>forwardOne(), 'Next verse'],
-  ['skip', ()=>forwardOne(), 'Next verse'],
   ['repeat', ()=>repeatVerse(), 'Repeating the verse'],
   ['again', ()=>repeatVerse(), 'Repeating the verse'],
   ['pause', ()=>{ if(reading&&!paused) $('play').click(); }, 'Paused'],
@@ -951,7 +949,7 @@ function startListening(){
     rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },300); };
   }
   try{ rec.start(); }catch(e){}
-  listenStatus('Listening for: back up, next, repeat, pause, play, stop, next chapter, previous chapter, faster, slower, save.');
+  listenStatus('Listening for: back up, repeat, pause, play, stop, next chapter, previous chapter, faster, slower, save.');
   store('bible-listen','1');
 }
 function stopListening(){ listenOn=false; if(rec){ try{ rec.stop(); }catch(e){} } listenStatus(''); store('bible-listen','0'); }
