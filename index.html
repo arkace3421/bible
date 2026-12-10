@@ -807,7 +807,7 @@ function piperPlayBlob(blob,onend){
 async function piperPlay(i,my){
   const id=piperId();
   try{
-    const blob=await piperWav(txt(i),id);
+    piperBusy=true; let blob; try{ blob=await piperWav(txt(i),id); } finally { piperBusy=false; }
     if(my!==token) return;
     if(i+1<V.length) piperWav(txt(i+1),id).catch(()=>{});   // get the next verse ready while this one plays
     await piperPlayBlob(blob,()=>{ if(my===token){ markRead(i); } if(my===token && reading && !paused) speakFrom(i+1); });
@@ -874,7 +874,7 @@ function speakFrom(i){
   if(el){ el.classList.add('on'); showVerse(el); }
   const v=V[i];
   $('now').textContent=`${BOOKS[v[0]-1]} ${v[1]}:${v[2]}`;
-  autoPlace(i);
+  autoPlace(i); wdLast=Date.now(); wdIdle=0;
   if(++playCount===4) collapsePlayer();
   if(isPiper()){ piperPlay(i,my); return; }
   const u=new SpeechSynthesisUtterance(txt(i));
@@ -951,11 +951,25 @@ function stopRead(){
 /* after a few verses, fold away the Voice panel and tips so more Bible text shows; they come back when you pause or stop */
 var playCount=0;
 function collapsePlayer(){ const p=$('pset'); if(p.classList.contains('open')){ p.classList.remove('open'); $('psetBtn').setAttribute('aria-expanded','false'); } document.querySelector('.player').classList.add('compact'); setTimeout(layoutVars,0); }
+/* watchdog: phones sometimes drop a verse silently (no "finished" signal), which used to leave the reader stuck.
+   If nothing is being read for about 3 seconds, or one verse runs far too long, pick up again at the current verse. */
+var wdLast=0, wdIdle=0, piperBusy=false;
+setInterval(()=>{
+  try{
+    if(!(reading && !paused) || awaiting || !V[pos]){ wdIdle=0; return; }
+    const piper = typeof isPiper==='function' && isPiper();
+    const busy = piper ? (piperBusy || (piperAudio && !piperAudio.paused && !piperAudio.ended)) : (synth.speaking || synth.pending);
+    if(!busy){ if(++wdIdle>=3){ wdIdle=0; try{ synth.cancel(); }catch(e){} speakFrom(pos); } return; }
+    wdIdle=0;
+    const limit = 20000 + txt(pos).length*150/(+$('rate').value||1);
+    if(!piperBusy && Date.now()-wdLast > limit){ try{ synth.cancel(); }catch(e){} speakFrom(pos); }
+  }catch(e){}
+},1000);
 function setPlay(){ if(!(reading&&!paused)){ playCount=0; const pl=document.querySelector('.player'); if(pl.classList.contains('compact')){ pl.classList.remove('compact'); setTimeout(layoutVars,0); } } keepAwake(reading&&!paused); $('play').innerHTML = reading&&!paused ? '&#10073;&#10073; Pause' : (paused ? '&#9654; Resume' : '&#9654; Play'); if(paused && V[pos]) $('now').textContent='Paused at '+BOOKS[V[pos][0]-1]+' '+V[pos][1]+':'+V[pos][2]; }
 $('play').onclick=()=>{
   if(!synth) return;
   if(reading && !paused){ paused=true; token++; synth.cancel(); setPlay(); return; }
-  if(paused){ paused=false; speakFrom(pos); setPlay(); return; }
+  if(paused){ paused=false; try{ synth.cancel(); }catch(e){} speakFrom(pos); setPlay(); return; }
   if(!$('page').querySelector('.v')) render();
   const [cs,ce]=chapterRange();
   startAt(resumeAt!=null && resumeAt>=cs && resumeAt<ce ? resumeAt : cs);
