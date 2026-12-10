@@ -430,8 +430,11 @@ function markRead(i){
   if(dayFullyRead(d)){ if(!PROG.start) PROG.start=ymd(new Date()); paintProgress(); saveProg(); $('msg').textContent='Day '+d+' is fully highlighted. '+daysLeft(doneCount())+' days left.'; }
   else if(i+1===V.length || DAYSET.has(i+1) || V[i+1][1]!==V[i][1]) saveProg();
 }
+/* the verse you are on right now (used to remember your place when you press Save) */
+function curPlace(){ if((reading||paused) && V[pos]) return pos; if(resumeAt!=null) return resumeAt; return lastSpoken; }
 async function saveProg(manual){
-  const doc={v:2, start:PROG.start, startDay:sDay(), log:PROG.log, mark:PROG.mark, read:readB64(), yellow:bitsB64(YEL), pos:cur, savedAt:Date.now()};
+  if(manual){ const p=curPlace(); if(p!=null) PROG.at=p; }
+  const doc={v:2, start:PROG.start, startDay:sDay(), log:PROG.log, mark:PROG.mark, at:(PROG.at??null), read:readB64(), yellow:bitsB64(YEL), pos:cur, savedAt:Date.now()};
   if(progRef){ try{ await progRef.set(doc); }catch(e){ $('msg').textContent='Couldn’t save your progress ('+(e.code||'error')+'). Try Save progress again.'; return false; } }
   else store(KEY('progress'), JSON.stringify(doc));
   dirty=false; $('saveBtn').classList.remove('dirty');
@@ -445,6 +448,7 @@ function applyDoc(x){
   if(Array.isArray(x.log)) PROG={start:x.start||null, startDay:x.startDay||1, log:x.log, mark:(x.mark??null)};
   else if(Array.isArray(x.done)) PROG={start:x.start||null, startDay:x.startDay||1, mark:null, log:x.done.map(d=>{ const [a,b]=dayRange(d); return {date:x.start||ymd(new Date()), from:a, to:b-1, plan:d}; })};
   else return false;
+  PROG.at = x.at??null;
   return true;
 }
 /* plan-day circles: mark a whole plan day as one day of reading */
@@ -902,6 +906,7 @@ const COMMANDS=[   // longest phrases first
   ['left off', ()=>goToSaved(), 'Going to your last saved place'],
   ['last save', ()=>goToSaved(), 'Going to your last saved place'],
   ['my place', ()=>goToSaved(), 'Going to your last saved place'],
+  ['saved place', ()=>goToSaved(), 'Going to your last saved place'],
   ['next chapter', ()=>chapterJump(1), 'Next chapter'],
   ['previous chapter', ()=>chapterJump(-1), 'Previous chapter'],
   ['last chapter', ()=>chapterJump(-1), 'Previous chapter'],
@@ -923,7 +928,7 @@ function readFromVerse(i){ stopRead(); if(V[i][0]+':'+V[i][1]!==cur.b+':'+cur.c)
 /* start the chapter over from verse 1; green read marks and saved progress are not touched */
 function restartChapter(){ if(!$('page').querySelector('.v')) render(); readFromVerse(chapterRange()[0]); }
 /* go to the stopping point set by the last Save and read from there */
-function goToSaved(){ const m=PROG.mark; if(m==null||!V[m]){ $('msg').textContent='No saved place yet. Press Save after reading to set one.'; return false; } readFromVerse(m); return true; }
+function goToSaved(){ const m=PROG.at??PROG.mark; if(m==null||!V[m]){ $('msg').textContent='No saved place yet. Press Save (or say “save”) while reading to set one.'; return false; } readFromVerse(m); $('msg').textContent='Back to your last saved place: '+refOf(m)+'.'; return false; }
 function playIfStopped(){ if(!(reading&&!paused)) $('play').click(); }
 function forwardOne(){
   let t=(reading||paused)?pos+1:(resumeAt!=null?resumeAt+1:chapterRange()[0]+1);
@@ -940,7 +945,7 @@ function nudgeRate(d){ const r=$('rate'); r.value=Math.min(2,Math.max(0.5,(+r.va
 function nowSpoken(){ const a=[]; if(reading||paused){ if(V[pos]) a.push(txt(pos)); if(V[pos-1]) a.push(txt(pos-1)); } return a.join(' ').toLowerCase(); }
 /* "Bible" is never read aloud (it is not in the Bible text), so saying it pauses the reading at once and waits for a command */
 let awaiting=false, awaitWasReading=false, awaitTimer=null;
-const SOUNDALIKE={'re start':'restart','start all over':'start over','start it over':'start over','start the chapter over':'start chapter over','where i left of':'where i left off','left of':'left off','last saved':'last save','my spot':'my place','backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
+const SOUNDALIKE={'re start':'restart','start all over':'start over','start it over':'start over','start the chapter over':'start chapter over','where i left of':'where i left off','left of':'left off','last saved':'last save','last saves':'last save','last safe':'last save','lift off':'left off','laughed off':'left off','left up':'left off','where i laughed off':'where i left off','my spot':'my place','backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
 function beep(){ try{ const A=window.AudioContext||window.webkitAudioContext; const c=beep.ctx||(beep.ctx=new A()); const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; g.gain.value=0.15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.15); }catch(e){} }
 function startAwait(){
   if(awaiting) return;
