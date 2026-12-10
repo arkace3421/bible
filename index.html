@@ -1032,19 +1032,30 @@ function hearCommand(said, idx){
   if(saidBible && Date.now()-(actedOn.get(idx+'|bible')||0)>3000){ actedOn.set(idx+'|bible',Date.now()); startAwait(); }
 }
 function listenStatus(t){ $('listenNote').textContent=t; }
+let recErr=null;
+function makeRec(){
+  const r=new SR(); r.continuous=true; r.interimResults=true; r.lang='en-US'; r.maxAlternatives=3;
+  r.onstart=()=>{ actedOn=new Map(); recErr=null; };
+  r.onresult=e=>{ recErr=null; for(let k=e.resultIndex;k<e.results.length;k++){ const x=e.results[k]; for(let a=0;a<x.length;a++) hearCommand(x[a].transcript,k); if(x.isFinal&&x[0]) listenStatus('Mic heard: \u201c'+x[0].transcript.trim()+'\u201d'); } };
+  r.onerror=e=>{
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listenOn=false; $('listen').checked=false; store('bible-listen','0'); listenStatus('The microphone is blocked. In Chrome tap the icon left of the web address, then Permissions, and allow the Microphone. Then turn this on again.'); return; }
+    if(e.error!=='no-speech' && e.error!=='aborted'){ recErr=e.error; listenStatus('Mic problem ('+e.error+'). Trying again\u2026'); }
+  };
+  r.onend=()=>{ if(listenOn && rec===r) setTimeout(()=>{ if(listenOn && rec===r) startRec(false); }, recErr?1500:50); };
+  return r;
+}
+/* start the recognizer; if the old one is stuck, throw it away and make a fresh one */
+function startRec(fromTap){
+  if(!rec) rec=makeRec();
+  try{ rec.start(); return; }catch(e){ if(e && e.name==='InvalidStateError' && !fromTap) return; }
+  try{ rec.onend=null; rec.abort(); }catch(e){}
+  rec=makeRec();
+  try{ rec.start(); }catch(e){ listenStatus('The microphone could not start ('+(e.message||e.name)+'). Tap the checkbox again.'); }
+}
 function startListening(){
   if(!SR){ $('listen').checked=false; listenStatus('Voice commands need Chrome or Edge.'); return; }
   listenOn=true; $('listen').checked=true;
-  if(!rec){
-    rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang='en-US'; rec.maxAlternatives=3;
-    rec.onstart=()=>{ actedOn=new Map(); };
-    rec.onresult=e=>{ for(let k=e.resultIndex;k<e.results.length;k++){ const r=e.results[k]; for(let a=0;a<r.length;a++) hearCommand(r[a].transcript,k); if(r.isFinal&&r[0]) listenStatus('Mic heard: “'+r[0].transcript.trim()+'”'); } };
-    rec.onerror=e=>{
-      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listenOn=false; $('listen').checked=false; store('bible-listen','0'); listenStatus('The microphone was not allowed. Allow it for this site in the browser settings to use voice commands.'); }
-    };
-    rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },50); };
-  }
-  try{ rec.start(); }catch(e){}
+  startRec(true);
   listenStatus('Listening. Say “Bible” to pause and give a command. See the Voice command list below.');
   store('bible-listen','1');
 }
