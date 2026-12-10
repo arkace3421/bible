@@ -432,8 +432,17 @@ function markRead(i){
 }
 /* the verse you are on right now (used to remember your place when you press Save) */
 function curPlace(){ if((reading||paused) && V[pos]) return pos; if(resumeAt!=null) return resumeAt; return lastSpoken; }
+/* auto-save your place as each verse is read. After “start over” the saved place is held
+   until the reading passes it again, so “left off” can take you forward to it. */
+var holdAt=null;
+function autoPlace(i){
+  if(holdAt!=null && i<=holdAt) return;
+  holdAt=null;
+  if(PROG.at===i) return;
+  PROG.at=i; saveProg();
+}
 async function saveProg(manual){
-  if(manual){ const p=curPlace(); if(p!=null) PROG.at=p; }
+  if(manual){ const p=curPlace(); if(p!=null) PROG.at=p; holdAt=null; }
   const doc={v:2, start:PROG.start, startDay:sDay(), log:PROG.log, mark:PROG.mark, at:(PROG.at??null), read:readB64(), yellow:bitsB64(YEL), pos:cur, savedAt:Date.now()};
   if(progRef){ try{ await progRef.set(doc); }catch(e){ $('msg').textContent='Couldn’t save your progress ('+(e.code||'error')+'). Try Save progress again.'; return false; } }
   else store(KEY('progress'), JSON.stringify(doc));
@@ -813,6 +822,7 @@ function speakFrom(i){
   if(el){ el.classList.add('on'); showVerse(el); }
   const v=V[i];
   $('now').textContent=`${BOOKS[v[0]-1]} ${v[1]}:${v[2]}`;
+  autoPlace(i);
   if(isPiper()){ piperPlay(i,my); return; }
   const u=new SpeechSynthesisUtterance(txt(i));
   const voice=synth.getVoices().find(x=>x.voiceURI===$('voice').value);
@@ -926,7 +936,7 @@ const COMMANDS=[   // longest phrases first
 ];
 function readFromVerse(i){ stopRead(); if(V[i][0]+':'+V[i][1]!==cur.b+':'+cur.c){ cur={b:V[i][0],c:V[i][1]}; render(false); } startAt(i); }
 /* start the chapter over from verse 1; green read marks and saved progress are not touched */
-function restartChapter(){ if(!$('page').querySelector('.v')) render(); readFromVerse(chapterRange()[0]); }
+function restartChapter(){ if(!$('page').querySelector('.v')) render(); if(PROG.at!=null) holdAt=Math.max(holdAt??-1, PROG.at); readFromVerse(chapterRange()[0]); }
 /* go to the stopping point set by the last Save and read from there */
 function sayShort(t,then){ try{ const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.rate=1; let done=false; const go=()=>{ if(!done){ done=true; if(then) then(); } }; u.onend=go; u.onerror=go; setTimeout(go,6000); synth.speak(u); }catch(e){ if(then) then(); } }
 function goToSaved(){ const m=PROG.at??PROG.mark; stopRead();
