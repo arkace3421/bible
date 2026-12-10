@@ -282,6 +282,8 @@ main{padding-block:28px var(--player-h,190px)}
       <div class="field"><label for="pitch">Pitch</label><div class="range"><input id="pitch" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="pitchOut">1.00</output></div></div>
       <label class="check"><input id="cont" type="checkbox" checked> Keep reading into next chapter</label>
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
+      <label class="check"><input id="listen" type="checkbox"> &#127908; Voice command: say “back up” to go back one verse</label>
+      <span class="status" id="listenNote"></span>
       </div>
     </div>
     <p class="msg"><span id="editStatus" class="status"></span></p>
@@ -883,6 +885,36 @@ $('play').onclick=()=>{
   startAt(resumeAt!=null && resumeAt>=cs && resumeAt<ce ? resumeAt : cs);
 };
 $('backBtn').onclick=backOne;
+/* ---------- voice command: say "back up" to go back one verse ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null, listenOn=false, lastCmd=0;
+function listenStatus(t){ $('listenNote').textContent=t; }
+function startListening(){
+  if(!SR){ $('listen').checked=false; listenStatus('Voice commands need Chrome or Edge.'); return; }
+  listenOn=true;
+  if(!rec){
+    rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang='en-US';
+    rec.onresult=e=>{
+      for(let k=e.resultIndex;k<e.results.length;k++){
+        const said=e.results[k][0].transcript.toLowerCase();
+        if(/\bback\s*up\b|\bbackup\b/.test(said) && Date.now()-lastCmd>1500){
+          lastCmd=Date.now(); backOne(); $('msg').textContent='Heard “back up”: went back one verse.'; break;
+        }
+      }
+    };
+    rec.onerror=e=>{
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listenOn=false; $('listen').checked=false; listenStatus('The microphone was not allowed. Allow it for this site in the browser settings to use voice commands.'); }
+    };
+    rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },300); };
+  }
+  try{ rec.start(); }catch(e){}
+  listenStatus('Listening. Say “back up” to go back one verse.');
+  store('bible-listen','1');
+}
+function stopListening(){ listenOn=false; if(rec){ try{ rec.stop(); }catch(e){} } listenStatus(''); store('bible-listen','0'); }
+$('listen').onchange=()=>{ $('listen').checked ? startListening() : stopListening(); };
+if(!SR){ $('listen').disabled=true; listenStatus('Voice commands need Chrome or Edge.'); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && listenOn && rec){ try{ rec.start(); }catch(e){} } });
 $('stop').onclick=()=>{ stopRead(); resumeAt=null; };
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')) return;
