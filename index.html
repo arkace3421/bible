@@ -186,6 +186,8 @@ body.hl .v:hover{outline:1px dashed var(--day);outline-offset:1px}
   body.printqr .qrmain{width:4in}
   body.printqr .noprint,body.printqr .qrclose{display:none!important}
 }
+.save2{font-weight:600;color:var(--day);border-color:var(--day)}
+#saveBtn2.dirty::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--edit);margin-left:6px;vertical-align:.15em}
 .loading{font-family:var(--serif);font-size:20px;color:var(--muted)}
 @media (max-width:640px){
   h1{font-size:32px}.text{font-size:19px}
@@ -203,7 +205,9 @@ main{padding-block:28px var(--player-h,190px)}
   .player{padding-top:8px}
   .prow{gap:8px}
   .transport{width:100%}
-  .transport .play{flex:1}
+  .transport{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px}
+  .transport button{white-space:nowrap;padding:9px 4px;font-size:14px;min-width:0;text-align:center}
+  .transport .play{min-width:0}
   .psetbtn{display:inline-block}
   .morebtn{display:inline-block}
   header.top .mobmore{display:none}
@@ -265,9 +269,10 @@ main{padding-block:28px var(--player-h,190px)}
   <div class="player" role="region" aria-label="Read aloud">
     <div class="prow">
       <div class="transport">
-        <button id="play" class="play">&#9654; Read aloud</button>
+        <button id="play" class="play">&#9654; Play</button>
         <button id="stop" title="Stop">&#9632; Stop</button>
-        <button id="psetBtn" class="psetbtn" aria-expanded="false" aria-controls="pset">Voice &amp; speed</button>
+        <button id="saveBtn2" class="save2" title="Save your highlights, progress and place">Save</button>
+        <button id="psetBtn" class="psetbtn" aria-expanded="false" aria-controls="pset" title="Voice, speed and pitch">Voice</button>
       </div>
       <span class="now" id="now"></span>
       <div class="pset" id="pset">
@@ -403,6 +408,8 @@ function readB64(){ let s=''; for(let i=0;i<READ.length;i+=8192) s+=String.fromC
 function fromB64(b){ const a=new Uint8Array(Math.ceil(31102/8)); if(!b) return a; try{ const s=atob(b); for(let i=0;i<s.length&&i<a.length;i++) a[i]=s.charCodeAt(i); }catch(e){} return a; }
 function dayRange(d){ return [DAYS[d-1], d<365?DAYS[d]:V.length]; }
 function dayFullyRead(d){ const [a,b]=dayRange(d); for(let i=a;i<b;i++) if(!isRead(i)) return false; return true; }
+/* the Save button in the bottom bar mirrors Save progress */
+function syncSave2(){ const a=$('saveBtn'), b=$('saveBtn2'); if(!a||!b) return; b.classList.toggle('dirty',a.classList.contains('dirty')); b.textContent=/Saved/.test(a.textContent)?'Saved ✓':'Save'; }
 function markDirty(){ dirty=true; $('saveBtn').classList.add('dirty'); $('saveBtn').textContent='Save progress'; }
 function markRead(i){
   lastSpoken=i; paintSession();
@@ -735,7 +742,7 @@ async function piperPlay(i,my){
 }
 async function piperSample(){
   const id=piperId(); $('msg').textContent='Getting the '+piperName(id).split(',')[0]+' voice ready…';
-  try{ const blob=await piperWav('The Lord is my shepherd; I shall not want.',id); await piperPlayBlob(blob,null); $('msg').textContent='Playing a sample of '+piperName(id)+'. Press Read aloud to read with it.'; }
+  try{ const blob=await piperWav('The Lord is my shepherd; I shall not want.',id); await piperPlayBlob(blob,null); $('msg').textContent='Playing a sample of '+piperName(id)+'. Press Play to read with it.'; }
   catch(e){ $('msg').textContent='The built-in voice could not start ('+((e&&e.message)||e)+'). Check the internet connection.'; }
 }
 function loadVoices(){
@@ -751,7 +758,7 @@ function loadVoices(){
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
-  else $('msg').textContent='Only one phone voice is available here. Open Voice & speed and pick a built-in man’s voice at the bottom of the list: Ryan, Joe, Alan or Northern English man.';
+  else $('msg').textContent='Only one phone voice is available here. Tap Voice and pick a built-in man’s voice at the bottom of the list: Ryan, Joe, Alan or Northern English man.';
 }
 if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if(devVoiceCount()>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if(devVoiceCount()>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
@@ -842,6 +849,8 @@ $('qrPanel').addEventListener('click',e=>{ if(e.target===$('qrPanel')) $('qrClos
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('qrPanel').hidden) $('qrClose').click(); });
 $('qrPrint').onclick=()=>{ document.body.classList.add('printqr'); window.print(); setTimeout(()=>document.body.classList.remove('printqr'),500); };
 $('qrCopy').onclick=async()=>{ const u='https://arkace3421.github.io/bible/'; try{ await navigator.clipboard.writeText(u); $('qrMsg').textContent='Link copied.'; }catch(e){ $('qrMsg').textContent=u; } };
+$('saveBtn2').onclick=()=>$('saveBtn').click();
+try{ new MutationObserver(syncSave2).observe($('saveBtn'),{attributes:true,childList:true,characterData:true,subtree:true}); }catch(e){}
 $('psetBtn').onclick=()=>{ const p=$('pset'), o=!p.classList.contains('open'); p.classList.toggle('open',o); $('psetBtn').setAttribute('aria-expanded',o); setTimeout(layoutVars,0); };
 function pauseRead(){ if(reading && !paused){ paused=true; token++; if(synth) synth.cancel(); setPlay(); } }
 function stopRead(){
@@ -851,7 +860,7 @@ function stopRead(){
   document.querySelectorAll('.v.on').forEach(x=>x.classList.remove('on'));
   $('now').textContent=''; setPlay();
 }
-function setPlay(){ keepAwake(reading&&!paused); $('play').innerHTML = reading&&!paused ? '&#10073;&#10073; Pause' : (paused ? '&#9654; Resume' : '&#9654; Read aloud'); if(paused && V[pos]) $('now').textContent='Paused at '+BOOKS[V[pos][0]-1]+' '+V[pos][1]+':'+V[pos][2]; }
+function setPlay(){ keepAwake(reading&&!paused); $('play').innerHTML = reading&&!paused ? '&#10073;&#10073; Pause' : (paused ? '&#9654; Resume' : '&#9654; Play'); if(paused && V[pos]) $('now').textContent='Paused at '+BOOKS[V[pos][0]-1]+' '+V[pos][1]+':'+V[pos][2]; }
 $('play').onclick=()=>{
   if(!synth) return;
   if(reading && !paused){ paused=true; token++; synth.cancel(); setPlay(); return; }
