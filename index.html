@@ -920,36 +920,55 @@ function repeatVerse(){ if(reading&&!paused){ synth.cancel(); speakFrom(pos); } 
 function chapterJump(d){ const wasReading=reading&&!paused; stopRead(); step(d); if(wasReading) startAt(chapterRange()[0]); }
 function nudgeRate(d){ const r=$('rate'); r.value=Math.min(2,Math.max(0.5,(+r.value)+d)).toFixed(2); r.dispatchEvent(new Event('input')); if(typeof piperAudio!=='undefined'&&piperAudio) piperAudio.playbackRate=+r.value; if(reading&&!paused&&!(typeof isPiper==='function'&&isPiper())){ synth.cancel(); speakFrom(pos); } }
 function nowSpoken(){ const a=[]; if(reading||paused){ if(V[pos]) a.push(txt(pos)); if(V[pos-1]) a.push(txt(pos-1)); } return a.join(' ').toLowerCase(); }
+/* "Bible" is never read aloud (it is not in the Bible text), so saying it pauses the reading at once and waits for a command */
+let awaiting=false, awaitWasReading=false, awaitTimer=null;
+const SOUNDALIKE={'backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
+function beep(){ try{ const A=window.AudioContext||window.webkitAudioContext; const c=beep.ctx||(beep.ctx=new A()); const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; g.gain.value=0.15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.15); }catch(e){} }
+function startAwait(){
+  if(awaiting) return;
+  awaiting=true; awaitWasReading=reading&&!paused;
+  if(awaitWasReading) $('play').click();          // pause so the microphone can hear you clearly
+  beep(); $('msg').textContent='Listening… say a command (back up, repeat, pause, stop, next chapter, faster, slower, save).';
+  clearTimeout(awaitTimer); awaitTimer=setTimeout(()=>endAwait(true),5000);
+}
+function endAwait(resume){ clearTimeout(awaitTimer); const was=awaitWasReading; awaiting=false; awaitWasReading=false; if(resume&&was&&paused) $('play').click(); }
 function hearCommand(said, idx){
-  const words=said.toLowerCase().replace(/[^a-z\s]/g,' ').trim().split(/\s+/);
+  let text=' '+said.toLowerCase().replace(/[^a-z\s-]/g,' ').replace(/\s+/g,' ').trim()+' ';
+  for(const [k,v] of Object.entries(SOUNDALIKE)) text=text.split(' '+k+' ').join(' '+v+' ');
+  const words=text.trim().split(' ');
   const tail=' '+words.slice(-4).join(' ')+' ';
-  const saidBible=/\bbible\b/.test(tail);
+  const saidBible=/ bible /.test(tail);
   for(const [phrase,act,label] of COMMANDS){
     if(!tail.includes(' '+phrase+' ')) continue;
-    // ignore words the reading voice itself is saying right now, unless the person said "Bible" first
-    if(!saidBible && new RegExp('\\b'+phrase+'\\b').test(nowSpoken())) return;
+    // while the Bible is being read, ignore a word the reading voice is saying, unless "Bible" came first
+    if(!awaiting && !saidBible && new RegExp('\\b'+phrase+'\\b').test(nowSpoken())) return;
     const key=idx+'|'+phrase;
-    if(actedOn.has(key) || Date.now()-lastCmd<1500) return;
-    actedOn.add(key); lastCmd=Date.now(); act();
+    if(actedOn.has(key) || Date.now()-lastCmd<800) return;
+    actedOn.add(key); lastCmd=Date.now();
+    const wasWaiting=awaiting, resumeAfter=awaitWasReading && !/^(pause|stop|save)$/.test(phrase);
+    if(wasWaiting) endAwait(false);
+    act();
+    if(wasWaiting && resumeAfter && !(reading&&!paused) && !/chapter/.test(phrase)) $('play').click();
     $('msg').textContent='Heard “'+phrase+'”: '+label+'.';
     return;
   }
+  if(saidBible && !actedOn.has(idx+'|bible')){ actedOn.add(idx+'|bible'); startAwait(); }
 }
 function listenStatus(t){ $('listenNote').textContent=t; }
 function startListening(){
   if(!SR){ $('listen').checked=false; listenStatus('Voice commands need Chrome or Edge.'); return; }
   listenOn=true; $('listen').checked=true;
   if(!rec){
-    rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang='en-US';
+    rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang='en-US'; rec.maxAlternatives=3;
     rec.onstart=()=>{ actedOn=new Set(); };
-    rec.onresult=e=>{ for(let k=e.resultIndex;k<e.results.length;k++) hearCommand(e.results[k][0].transcript,k); };
+    rec.onresult=e=>{ for(let k=e.resultIndex;k<e.results.length;k++){ const r=e.results[k]; for(let a=0;a<r.length;a++) hearCommand(r[a].transcript,k); } };
     rec.onerror=e=>{
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listenOn=false; $('listen').checked=false; store('bible-listen','0'); listenStatus('The microphone was not allowed. Allow it for this site in the browser settings to use voice commands.'); }
     };
-    rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },300); };
+    rec.onend=()=>{ if(listenOn) setTimeout(()=>{ try{ rec.start(); }catch(e){} },50); };
   }
   try{ rec.start(); }catch(e){}
-  listenStatus('Listening for: back up, repeat, pause, play, stop, next chapter, previous chapter, faster, slower, save.');
+  listenStatus('Listening. Say “Bible” to pause and give a command, or just say: back up, repeat, pause, play, stop, next chapter, previous chapter, faster, slower, save.');
   store('bible-listen','1');
 }
 function stopListening(){ listenOn=false; if(rec){ try{ rec.stop(); }catch(e){} } listenStatus(''); store('bible-listen','0'); }
