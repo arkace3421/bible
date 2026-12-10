@@ -880,7 +880,7 @@ $('psetBtn').onclick=()=>{ const p=$('pset'), o=!p.classList.contains('open'); p
 function pauseRead(){ if(reading && !paused){ paused=true; token++; if(synth) synth.cancel(); setPlay(); } }
 function stopRead(){
   if(reading||paused) resumeAt=pos;
-  token++; reading=false; paused=false;
+  token++; reading=false; paused=false; goSavedTok=(goSavedTok||0)+1;
   if(synth) synth.cancel();
   document.querySelectorAll('.v.on').forEach(x=>x.classList.remove('on'));
   $('now').textContent=''; setPlay();
@@ -897,7 +897,7 @@ $('play').onclick=()=>{
 $('backBtn').onclick=backOne;
 /* ---------- hands-free voice commands ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec=null, listenOn=false, lastCmd=0, actedOn=new Set();
+let rec=null, listenOn=false, lastCmd=0, actedOn=new Map();
 const COMMANDS=[   // longest phrases first
   ['start chapter over', ()=>restartChapter(), 'Starting the chapter over (your progress is kept)'],
   ['start over', ()=>restartChapter(), 'Starting the chapter over (your progress is kept)'],
@@ -928,7 +928,15 @@ function readFromVerse(i){ stopRead(); if(V[i][0]+':'+V[i][1]!==cur.b+':'+cur.c)
 /* start the chapter over from verse 1; green read marks and saved progress are not touched */
 function restartChapter(){ if(!$('page').querySelector('.v')) render(); readFromVerse(chapterRange()[0]); }
 /* go to the stopping point set by the last Save and read from there */
-function goToSaved(){ const m=PROG.at??PROG.mark; if(m==null||!V[m]){ $('msg').textContent='No saved place yet. Press Save (or say “save”) while reading to set one.'; return false; } readFromVerse(m); $('msg').textContent='Back to your last saved place: '+refOf(m)+'.'; return false; }
+function sayShort(t,then){ try{ const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.rate=1; let done=false; const go=()=>{ if(!done){ done=true; if(then) then(); } }; u.onend=go; u.onerror=go; setTimeout(go,6000); synth.speak(u); }catch(e){ if(then) then(); } }
+function goToSaved(){ const m=PROG.at??PROG.mark; stopRead();
+  if(m==null||!V[m]){ $('msg').textContent='No saved place yet. Press Save (or say “save”) while reading to set one.'; sayShort('No saved place yet. Say save while reading to set one.'); return false; }
+  if(V[m][0]+':'+V[m][1]!==cur.b+':'+cur.c){ cur={b:V[m][0],c:V[m][1]}; render(false); }
+  pos=m; resumeAt=m; const el=document.querySelector(`.v[data-i="${m}"]`); if(el){ el.classList.add('on'); showVerse(el); }
+  $('msg').textContent='Back to your last saved place: '+refOf(m)+'.';
+  const my=++goSavedTok; sayShort('Going to your saved place, '+BOOKS[V[m][0]-1]+' '+V[m][1]+', verse '+V[m][2]+'.',()=>{ if(my===goSavedTok && !(reading&&!paused)) startAt(m); });
+  return false; }
+var goSavedTok=0;
 function playIfStopped(){ if(!(reading&&!paused)) $('play').click(); }
 function forwardOne(){
   let t=(reading||paused)?pos+1:(resumeAt!=null?resumeAt+1:chapterRange()[0]+1);
@@ -945,7 +953,7 @@ function nudgeRate(d){ const r=$('rate'); r.value=Math.min(2,Math.max(0.5,(+r.va
 function nowSpoken(){ const a=[]; if(reading||paused){ if(V[pos]) a.push(txt(pos)); if(V[pos-1]) a.push(txt(pos-1)); } return a.join(' ').toLowerCase(); }
 /* "Bible" is never read aloud (it is not in the Bible text), so saying it pauses the reading at once and waits for a command */
 let awaiting=false, awaitWasReading=false, awaitTimer=null;
-const SOUNDALIKE={'re start':'restart','start all over':'start over','start it over':'start over','start the chapter over':'start chapter over','where i left of':'where i left off','left of':'left off','last saved':'last save','last saves':'last save','last safe':'last save','lift off':'left off','laughed off':'left off','left up':'left off','where i laughed off':'where i left off','my spot':'my place','backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
+const SOUNDALIKE={'re start':'restart','start all over':'start over','start it over':'start over','start the chapter over':'start chapter over','where i left of':'where i left off','left of':'left off','last saved':'last save','last saves':'last save','last safe':'last save','lift off':'left off','let off':'left off','left of':'left off','lefty off':'left off','leftoff':'left off','left office':'left off','where we left off':'where i left off','last save it':'last save','lastsave':'last save','last state':'last save','last saved place':'saved place','save place':'saved place','safe place':'saved place','saved spot':'saved place','laughed off':'left off','left up':'left off','where i laughed off':'where i left off','my spot':'my place','backup':'back up','back-up':'back up','pack up':'back up','bag up':'back up','back op':'back up','paws':'pause','pauls':'pause','pas':'pause','pods':'pause','re peat':'repeat','replay':'repeat','safe':'save'};
 function beep(){ try{ const A=window.AudioContext||window.webkitAudioContext; const c=beep.ctx||(beep.ctx=new A()); const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; g.gain.value=0.15; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.15); }catch(e){} }
 function startAwait(){
   if(awaiting) return;
@@ -956,7 +964,7 @@ function startAwait(){
 }
 function endAwait(resume){ clearTimeout(awaitTimer); const was=awaitWasReading; awaiting=false; awaitWasReading=false; if(resume&&was&&paused) $('play').click(); }
 function hearCommand(said, idx){
-  let text=' '+said.toLowerCase().replace(/[^a-z\s-]/g,' ').replace(/\s+/g,' ').trim()+' ';
+  let text=' '+said.toLowerCase().replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim()+' ';
   for(const [k,v] of Object.entries(SOUNDALIKE)) text=text.split(' '+k+' ').join(' '+v+' ');
   const words=text.trim().split(' ');
   const tail=' '+words.slice(-4).join(' ')+' ';
@@ -966,16 +974,16 @@ function hearCommand(said, idx){
     // while the Bible is being read, ignore a word the reading voice is saying, unless "Bible" came first
     if(!awaiting && !saidBible && new RegExp('\\b'+phrase+'\\b').test(nowSpoken())) return;
     const key=idx+'|'+phrase;
-    if(actedOn.has(key) || Date.now()-lastCmd<800) return;
-    actedOn.add(key); lastCmd=Date.now();
+    if(Date.now()-(actedOn.get(key)||0)<3000 || Date.now()-lastCmd<800) return;   // same words still being finalized
+    actedOn.set(key,Date.now()); lastCmd=Date.now();
     const wasWaiting=awaiting, resumeAfter=awaitWasReading && !/^(pause|stop|save)$/.test(phrase);
     if(wasWaiting) endAwait(false);
     const ok=act();
-    if(wasWaiting && resumeAfter && !(reading&&!paused) && !/chapter/.test(phrase)) $('play').click();
+    if(wasWaiting && resumeAfter && ok!==false && !(reading&&!paused) && !/chapter/.test(phrase)) $('play').click();
     if(ok!==false) $('msg').textContent='Heard “'+phrase+'”: '+label+'.';
     return;
   }
-  if(saidBible && !actedOn.has(idx+'|bible')){ actedOn.add(idx+'|bible'); startAwait(); }
+  if(saidBible && Date.now()-(actedOn.get(idx+'|bible')||0)>3000){ actedOn.set(idx+'|bible',Date.now()); startAwait(); }
 }
 function listenStatus(t){ $('listenNote').textContent=t; }
 function startListening(){
@@ -983,8 +991,8 @@ function startListening(){
   listenOn=true; $('listen').checked=true;
   if(!rec){
     rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang='en-US'; rec.maxAlternatives=3;
-    rec.onstart=()=>{ actedOn=new Set(); };
-    rec.onresult=e=>{ for(let k=e.resultIndex;k<e.results.length;k++){ const r=e.results[k]; for(let a=0;a<r.length;a++) hearCommand(r[a].transcript,k); } };
+    rec.onstart=()=>{ actedOn=new Map(); };
+    rec.onresult=e=>{ for(let k=e.resultIndex;k<e.results.length;k++){ const r=e.results[k]; for(let a=0;a<r.length;a++) hearCommand(r[a].transcript,k); if(r.isFinal&&r[0]) listenStatus('Mic heard: “'+r[0].transcript.trim()+'”'); } };
     rec.onerror=e=>{
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){ listenOn=false; $('listen').checked=false; store('bible-listen','0'); listenStatus('The microphone was not allowed. Allow it for this site in the browser settings to use voice commands.'); }
     };
