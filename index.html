@@ -641,16 +641,29 @@ $('planStart').onchange=e=>{ if(e.target.value){ PROG.start=e.target.value; pain
 $('saveBtn').onclick=()=>saveProg(true);
 /* ---------- back up / restore progress (a small file kept in Downloads) ---------- */
 const PKEYS={std:'bible-progress', chrono:'chrono-progress'};
-$('backupBtn').onclick=async()=>{
+function backupSig(){ const strip=k=>{ try{ const o=JSON.parse(load(k)||'null'); if(o) delete o.savedAt; return JSON.stringify(o); }catch(e){ return ''; } }; const t=strip(PKEYS.std)+'|'+strip(PKEYS.chrono); let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return String(h); }
+/* once a day, the first time you tap Stop, save a backup file if your progress changed */
+async function autoBackup(){
+  try{
+    if(load('bible-last-backup-day')===ymd(new Date())) return;
+    await saveProg();
+    if(!load(PKEYS.std) && !load(PKEYS.chrono)) return;
+    if(load('bible-backup-sig')===backupSig()) return;
+    await doBackup(true);
+  }catch(e){}
+}
+$('backupBtn').onclick=()=>doBackup(false);
+async function doBackup(auto){
   await saveProg();
   const b={app:'my-bible-reader', kind:'progress-backup', v:1, made:new Date().toISOString(), std:load(PKEYS.std), chrono:load(PKEYS.chrono)};
   if(!b.std && !b.chrono){ $('msg').textContent='There is no progress to back up yet.'; return; }
+  store('bible-last-backup-day', ymd(new Date())); store('bible-backup-sig', backupSig());
   const name='bible-progress-backup-'+ymd(new Date())+'.json';
   const url=URL.createObjectURL(new Blob([JSON.stringify(b)],{type:'application/json'}));
   const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000);
   store('bible-last-backup', String(Date.now()));
-  $('msg').textContent='Backup saved as '+name+' in your Downloads. Keep it to restore your progress later with Restore backup.';
-};
+  $('msg').textContent=(auto?'Daily backup saved as ':'Backup saved as ')+name+' in your Downloads. Keep it to restore your progress later with Restore backup.';
+}
 let pendingRestore=null;
 $('restoreBtn').onclick=()=>{ $('restoreFile').value=''; $('restoreFile').click(); };
 $('restoreFile').onchange=async e=>{
@@ -1069,7 +1082,7 @@ else if(load('bible-listen')==='1'){   // turn voice commands back on automatica
   document.addEventListener('pointerdown',kick);
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && listenOn && rec){ try{ rec.start(); }catch(e){} } });
-$('stop').onclick=()=>{ stopRead(); resumeAt=null; };
+$('stop').onclick=()=>{ stopRead(); resumeAt=null; autoBackup(); };
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')) return;
   if(e.code==='Space'){ e.preventDefault(); $('play').click(); }
