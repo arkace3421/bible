@@ -205,8 +205,8 @@ main{padding-block:28px var(--player-h,190px)}
   .player{padding-top:8px}
   .prow{gap:8px}
   .transport{width:100%}
-  .transport{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px}
-  .transport button{white-space:nowrap;padding:9px 4px;font-size:14px;min-width:0;text-align:center}
+  .transport{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr 1fr;gap:5px}
+  .transport button{white-space:nowrap;padding:9px 2px;font-size:13px;min-width:0;text-align:center}
   .transport .play{min-width:0}
   .psetbtn{display:inline-block}
   .morebtn{display:inline-block}
@@ -270,6 +270,7 @@ main{padding-block:28px var(--player-h,190px)}
     <div class="prow">
       <div class="transport">
         <button id="play" class="play">&#9654; Play</button>
+        <button id="backBtn" title="Go back one verse">&#9664; Back</button>
         <button id="stop" title="Stop">&#9632; Stop</button>
         <button id="saveBtn2" class="save2" title="Save your highlights, progress and place">Save</button>
         <button id="psetBtn" class="psetbtn" aria-expanded="false" aria-controls="pset" title="Voice, speed and pitch">Voice</button>
@@ -771,6 +772,18 @@ $('rate').onchange=$('pitch').onchange=()=>{ if(reading && !paused){ const p=pos
 /* ---------- reading ---------- */
 let token=0;
 function chapterRange(){ return idx[cur.b+':'+cur.c]; }
+/* Back: step the reading back one verse (works while playing, paused or stopped) */
+function backOne(){
+  let t = (reading||paused) ? pos-1 : (resumeAt!=null ? resumeAt-1 : -1);
+  if(t<0){ const [cs]=chapterRange(); t=Math.max(0,cs-1); }
+  const k=V[t][0]+':'+V[t][1];
+  if(k!==cur.b+':'+cur.c){ cur={b:V[t][0],c:V[t][1]}; render(false); }
+  if(reading && !paused){ synth.cancel(); speakFrom(t); return; }
+  pos=t; resumeAt=t;
+  document.querySelectorAll('.v.on').forEach(x=>x.classList.remove('on'));
+  const el=document.querySelector(`.v[data-i="${t}"]`); if(el){ el.classList.add('on'); showVerse(el); }
+  $('now').textContent=(paused?'Paused at ':'Ready at ')+BOOKS[V[t][0]-1]+' '+V[t][1]+':'+V[t][2];
+}
 function startAt(i){
   if(!synth) return;
   synth.cancel(); reading=true; paused=false; speakFrom(i); setPlay();
@@ -869,6 +882,7 @@ $('play').onclick=()=>{
   const [cs,ce]=chapterRange();
   startAt(resumeAt!=null && resumeAt>=cs && resumeAt<ce ? resumeAt : cs);
 };
+$('backBtn').onclick=backOne;
 $('stop').onclick=()=>{ stopRead(); resumeAt=null; };
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')) return;
