@@ -84,6 +84,7 @@ h1{font-family:var(--serif);font-weight:500;font-size:40px;line-height:1.1;margi
 .cmdlist ul{margin:6px 0 4px;padding-left:18px;max-height:50vh;overflow:auto}
 .cmdlist li{margin:3px 0;line-height:1.35}
 .cmdlist .say{color:var(--muted)}
+.cmdlist .nm{font-size:12px;padding:3px 8px;margin:2px 2px 0 0}
 .msg{max-width:880px;margin:6px auto 0;font-size:12px;color:var(--muted)}
 .v.edited sup::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--edit);margin-left:3px;vertical-align:.2em}
 body.editing .v{outline:1px dashed var(--line);outline-offset:1px}
@@ -293,6 +294,7 @@ main{padding-block:28px var(--player-h,190px)}
       <label class="check"><input id="cont" type="checkbox" checked> Keep reading into next chapter</label>
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
       <label class="check"><input id="listen" type="checkbox"> &#127908; Hands-free voice commands</label>
+      <details class="cmdlist" id="nameList"><summary>&#128264; Name pronunciations (listen and compare)</summary><p class="say">Tap <b>As written</b> to hear how the voice says the name on its own, then <b>Fixed</b> to hear the corrected way the reader now uses. Uses the voice picked above.</p><ul id="nameItems"></ul></details>
       <details class="cmdlist" id="cmdList"><summary>&#127908; Voice command list</summary><ul id="cmdItems"></ul></details>
       </div>
     </div>
@@ -339,7 +341,7 @@ async function boot(){
   }
   for (let i=0;i<lines.length;i++){
     const p = lines[i].split('\t'); const b=+p[0], c=+p[1];
-    V.push([b,c,+p[2],p[3]]);
+    V.push([b,c,+p[2],p[3].replace(/\bBs-/g,'Beth-')]);   // repair Beth- place names (Beth-el, Beth-lehem…)
     const k=b+':'+c; if(!idx[k]){ idx[k]=[i,i+1]; ORDER.push(k); } else idx[k][1]=i+1;
     chapCount[b] = Math.max(chapCount[b]||0, c);
   }
@@ -804,12 +806,119 @@ function piperPlayBlob(blob,onend){
   piperAudio.src=piperUrl; piperAudio.playbackRate=+$('rate').value||1; piperAudio.onended=onend;
   return piperAudio.play();
 }
+/* how to say Bible names: the reading voices get these spellings, the screen keeps the real ones. Add more pairs here. */
+const SAY_AS=[
+  ['Nebuchadnezzar','Neb-yoo-kud-nez-ur'],
+  ['Thessalonians','Thess-uh-loh-nee-unz'],
+  ['Mephibosheth','Meh-fib-oh-sheth'],
+  ['Thessalonica','Thess-uh-luh-nai-kuh'],
+  ['Epaphroditus','Ee-paf-ruh-dai-tus'],
+  ['Melchizedek','Mel-kiz-uh-dek'],
+  ['Melchisedec','Mel-kiz-uh-dek'],
+  ['Jehoshaphat','Juh-hosh-uh-fat'],
+  ['Methuselah','Meh-thoo-zuh-luh'],
+  ['Mahalaleel','Muh-hal-uh-leel'],
+  ['Belshazzar','Bel-shaz-ur'],
+  ['Zerubbabel','Zuh-rub-uh-bel'],
+  ['Gethsemane','Geth-sem-uh-nee'],
+  ['Gennesaret','Guh-ness-uh-ret'],
+  ['Beer-sheba','Beer-shee-buh'],
+  ['Bath-sheba','Bath-shee-buh'],
+  ['Ahasuerus','Uh-haz-yoo-ee-rus'],
+  ['Nicodemus','Nik-uh-dee-mus'],
+  ['Methusael','Meh-thoo-zay-el'],
+  ['Thaddaeus','Thad-ee-us'],
+  ['Zacharias','Zak-uh-rai-us'],
+  ['Areopagus','Air-ee-op-uh-gus'],
+  ['Ptolemais','Tol-uh-may-is'],
+  ['Zephaniah','Zef-uh-nai-uh'],
+  ['Decapolis','Dee-kap-uh-lis'],
+  ['Abed-nego','Uh-bed-nee-go'],
+  ['Bartimæus','Bar-tih-mee-us'],
+  ['Shadrach','Shad-rak'],
+  ['Habakkuk','Huh-bak-uk'],
+  ['Rehoboam','Ree-uh-boh-um'],
+  ['Jeroboam','Jair-uh-boh-um'],
+  ['Caiaphas','Kai-uh-fus'],
+  ['Hezekiah','Hez-uh-kai-uh'],
+  ['Zipporah','Zih-por-uh'],
+  ['Manasseh','Muh-nass-uh'],
+  ['Issachar','Iss-uh-kar'],
+  ['Naphtali','Naf-tuh-lai'],
+  ['Jephthah','Jef-thuh'],
+  ['Mordecai','Mor-duh-kai'],
+  ['Gamaliel','Guh-may-lee-ul'],
+  ['Sapphira','Suh-fai-ruh'],
+  ['Eutychus','Yoo-tih-kus'],
+  ['Onesimus','Oh-ness-ih-mus'],
+  ['Mehujael','Meh-hoo-jay-el'],
+  ['Chorazin','Kor-ay-zin'],
+  ['Thyatira','Thai-uh-tai-ruh'],
+  ['Laodicea','Lay-od-ih-see-uh'],
+  ['Pergamos','Pur-guh-mus'],
+  ['Philemon','Fai-lee-mun'],
+  ['Gomorrah','Guh-mor-uh'],
+  ['Peninnah','Peh-nin-uh'],
+  ['Jeconiah','Jek-oh-nai-uh'],
+  ['Tiberias','Tai-beer-ee-us'],
+  ['Zacchæus','Zak-kee-us'],
+  ['I-chabod','Ik-uh-bod'],
+  ['Meshach','Mee-shak'],
+  ['Pharaoh','Fair-oh'],
+  ['Obadiah','Oh-buh-dai-uh'],
+  ['Japheth','Jay-feth'],
+  ['Iconium','Ai-koh-nee-um'],
+  ['Colosse','Kuh-loss-ee'],
+  ['Absalom','Ab-suh-lum'],
+  ['Lamech','Lay-mek'],
+  ['Cainan','Kay-nan'],
+  ['Elisha','Ee-lai-shuh'],
+  ['Uzziah','Uh-zai-uh'],
+  ['Haggai','Hag-ee-ai'],
+  ['Gehazi','Guh-hay-zai'],
+  ['Naaman','Nay-uh-mun'],
+  ['Peniel','Peh-nai-el'],
+  ['Melita','Mel-ih-tuh'],
+  ['Sisera','Siss-ur-uh'],
+  ['Jairus','Jai-rus'],
+  ['Hebron','Hee-brun'],
+  ['Midian','Mid-ee-un'],
+  ['Balaam','Bay-lum'],
+  ['Idumea','Id-yoo-mee-uh'],
+  ['Enoch','Ee-nuk'],
+  ['Selah','See-luh'],
+  ['Nahum','Nay-hum'],
+  ['Jubal','Joo-bul'],
+  ['Terah','Tair-uh'],
+  ['Sarai','Sair-ai'],
+  ['Derbe','Dur-bee'],
+  ['Hagar','Hay-gar'],
+  ['Rahab','Ray-hab'],
+  ['Horeb','Hor-eb'],
+  ['Balak','Bay-lak'],
+  ['Enos','Ee-nus'],
+  ['Jael','Jay-ul'],
+  ['Boaz','Boh-az'],
+  ['Obed','Oh-bed'],
+  ['Edom','Ee-dum'],
+  ['Moab','Moh-ab'],
+  ['Job','Jobe'],
+  ['Ai','Ay-eye']
+];
+const SAY_MAP=Object.fromEntries(SAY_AS);
+const SAY_RE=new RegExp('(^|[^A-Za-z\u00C0-\u024F-])('+SAY_AS.map(p=>p[0].replace(/[-]/g,'\\-')).join('|')+')(?![A-Za-z\u00C0-\u024F])','g');
+function speakable(t){ return t.replace(SAY_RE,(m,a,w)=>a+SAY_MAP[w]); }
+/* listen-and-compare list of names */
+function sayTest(t){ pauseRead(); try{ if(isPiper()){ piperWav(t,piperId()).then(bl=>piperPlayBlob(bl,null)).catch(e=>{ $('msg').textContent='The built-in voice could not start. Check the internet connection.'; }); return; } synth.cancel(); const u=new SpeechSynthesisUtterance(t); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } else u.lang='en-US'; u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); }catch(e){} }
+(function(){ const ul=$('nameItems'); if(!ul) return; const ea=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  ul.innerHTML=SAY_AS.slice().sort((a,b)=>a[0].localeCompare(b[0])).map(([n,f])=>'<li><b>'+ea(n)+'</b> <span class="say">— '+ea(f)+'</span> <button class="nm" data-t="'+ea(n)+'">&#9654; As written</button> <button class="nm" data-t="'+ea(f)+'">&#9654; Fixed</button></li>').join('');
+  ul.addEventListener('click',e=>{ const b=e.target.closest('.nm'); if(b) sayTest(b.dataset.t); }); })();
 async function piperPlay(i,my){
   const id=piperId();
   try{
-    piperBusy=true; let blob; try{ blob=await piperWav(txt(i),id); } finally { piperBusy=false; }
+    piperBusy=true; let blob; try{ blob=await piperWav(speakable(txt(i)),id); } finally { piperBusy=false; }
     if(my!==token) return;
-    if(i+1<V.length) piperWav(txt(i+1),id).catch(()=>{});   // get the next verse ready while this one plays
+    if(i+1<V.length) piperWav(speakable(txt(i+1)),id).catch(()=>{});   // get the next verse ready while this one plays
     await piperPlayBlob(blob,()=>{ if(my===token){ markRead(i); } if(my===token && reading && !paused) speakFrom(i+1); });
     if(/^Downloading|^Getting/.test($('msg').textContent)) $('msg').textContent='Reading with the built-in voice '+piperName(id)+'.';
   }catch(e){ if(my===token){ $('msg').textContent='The built-in voice could not start ('+((e&&e.message)||e)+'). Check the internet connection, or pick another voice.'; stopRead(); } }
@@ -877,7 +986,7 @@ function speakFrom(i){
   autoPlace(i); wdLast=Date.now(); wdIdle=0;
   if(++playCount===4) collapsePlayer();
   if(isPiper()){ piperPlay(i,my); return; }
-  const u=new SpeechSynthesisUtterance(txt(i));
+  const u=new SpeechSynthesisUtterance(speakable(txt(i)));
   const voice=synth.getVoices().find(x=>x.voiceURI===$('voice').value);
   if(voice){ u.voice=voice; u.lang=voice.lang; } else u.lang='en-US';
   u.rate=+$('rate').value; u.pitch=+$('pitch').value;
