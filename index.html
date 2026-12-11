@@ -783,8 +783,8 @@ $('sform').onsubmit=e=>{
 
 /* ---------- voices ---------- */
 /* ---------- built-in voices: run inside the browser, downloaded once ---------- */
-const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_US-joe-medium','Joe, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_GB-northern_english_male-medium','Northern English man (British)'],['en_US-hfc_male-medium','Deep man (American)'],['en_GB-cori-medium','Cori, woman (British)']];
-const PIPER_MORE=[['en_US-amy-medium','Amy, woman (American)'],['en_US-lessac-medium','Lessac, woman (American)'],['en_US-ljspeech-medium','Linda, woman (American)'],['en_US-kristin-medium','Kristin, woman (American)'],['en_US-hfc_female-medium','Hannah, woman (American)'],['en_US-kathleen-low','Kathleen, woman (American, smaller download)'],['en_US-danny-low','Danny, man (American, smaller download)'],['en_US-kusal-medium','Kusal, man (Indian English)'],['en_US-arctic-medium','Arctic voice (American, try it)'],['en_US-l2arctic-medium','L2 Arctic voice (try it)'],['en_US-libritts_r-medium','LibriTTS voice (American, try it)'],['en_GB-jenny_dioco-medium','Jenny, woman (British)'],['en_GB-alba-medium','Alba, woman (Scottish)'],['en_GB-southern_english_female-low','Southern English woman (British, smaller download)'],['en_GB-aru-medium','Aru voice (British, try it)'],['en_GB-semaine-medium','Semaine voice (British, try it)'],['en_GB-vctk-medium','VCTK voice (British, try it)']];
+const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_US-joe-medium','Joe, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_GB-northern_english_male-medium','Northern English man (British)'],['en_GB-cori-medium','Cori, woman (British)'],['en_US-kristin-medium','Kristin, woman (American)'],['en_US-danny-low','Danny, man (American)'],['en_US-arctic-medium','Arctic, man (American)']];
+const PIPER_MORE=[];
 const PIPER_ALL=PIPER.concat(PIPER_MORE);
 let piperLib=null, piperAudio=null, piperUrl=null; const piperCache=new Map();
 const isPiper=()=>/^piper:/.test($('voice').value);
@@ -792,11 +792,12 @@ const piperId=()=>$('voice').value.slice(6);
 const piperName=id=>((PIPER_ALL.find(x=>x[0]===id)||['',''])[1]);
 const devVoiceCount=()=>$('voice').querySelectorAll('option:not([data-piper])').length;
 function addPiper(sel){ const g=document.createElement('optgroup'); g.label='Built-in voices (one-time download, about 60 MB each)'; PIPER.forEach(([id,name])=>{ const o=new Option(name,'piper:'+id); o.dataset.piper='1'; g.appendChild(o); }); sel.appendChild(g);
+  if(!PIPER_MORE.length) return;
   const g2=document.createElement('optgroup'); g2.label='More free voices (try them)'; PIPER_MORE.forEach(([id,name])=>{ const o=new Option(name,'piper:'+id); o.dataset.piper='1'; g2.appendChild(o); }); sel.appendChild(g2); }
 /* voice sampler: tap Try to pick a voice and hear a short sample */
 function paintSampler(){ const ul=$('vsItems'); if(!ul) return; const cur=$('voice').value;
   const row=([id,name])=>'<li><button class="nm vs" data-id="'+id+'">&#9654; Try</button> <b>'+name+'</b>'+(cur==='piper:'+id?' <span class="say">— in use ✓</span>':'')+'</li>';
-  ul.innerHTML='<li class="say"><b>Main voices</b></li>'+PIPER.map(row).join('')+'<li class="say"><b>More free voices</b></li>'+PIPER_MORE.map(row).join(''); }
+  ul.innerHTML=PIPER.map(row).join('')+(PIPER_MORE.length?'<li class="say"><b>More free voices</b></li>'+PIPER_MORE.map(row).join(''):''); }
 document.addEventListener('click',e=>{ const b=e.target.closest('.vs'); if(!b) return; $('voice').value='piper:'+b.dataset.id; $('voice').dispatchEvent(new Event('change')); paintSampler(); });
 
 async function piperLoad(){ if(!piperLib) piperLib=await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm'); return piperLib; }
