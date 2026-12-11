@@ -782,7 +782,7 @@ $('sform').onsubmit=e=>{
 
 /* ---------- voices ---------- */
 /* ---------- built-in voices: run inside the browser, downloaded once ---------- */
-const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_US-joe-medium','Joe, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_GB-northern_english_male-medium','Northern English man (British)']];
+const PIPER=[['en_US-ryan-medium','Ryan, man (American)'],['en_US-joe-medium','Joe, man (American)'],['en_GB-alan-medium','Alan, man (British)'],['en_GB-northern_english_male-medium','Northern English man (British)'],['en_US-hfc_male-medium','Deep man (American)'],['en_GB-cori-medium','Cori, woman (British)']];
 let piperLib=null, piperAudio=null, piperUrl=null; const piperCache=new Map();
 const isPiper=()=>/^piper:/.test($('voice').value);
 const piperId=()=>$('voice').value.slice(6);
@@ -943,7 +943,7 @@ function loadVoices(){
   else if(!vs.length){ const pv=[...sel.options].find(o=>o.dataset.piper); if(pv) sel.value=pv.value; }   // no other voices: use a built-in man's voice
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
-  else $('msg').textContent='Only one phone voice is available here. Tap Voice and pick a built-in man’s voice at the bottom of the list: Ryan, Joe, Alan or Northern English man.';
+  else $('msg').textContent='Only one phone voice is available here. Tap Voice and pick a built-in voice at the bottom of the list: Ryan, Joe, Alan, Northern English man, Deep man or Cori (woman).';
 }
 if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll=setInterval(()=>{ vt++; if(synth.getVoices().length>1||vt>40){ loadVoices(); clearInterval(vpoll); } },250); let woke=false; const wakeVoices=()=>{ if(devVoiceCount()>=2) return; loadVoices(); if(woke) return; woke=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; synth.speak(u); }catch(e){} let k=0; const p2=setInterval(()=>{ k++; loadVoices(); if(devVoiceCount()>=2||k>24) clearInterval(p2); },250); }; ['pointerdown','touchstart','click'].forEach(ev=>document.addEventListener(ev,wakeVoices,{passive:true})); }
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
