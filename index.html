@@ -932,13 +932,15 @@ function loadVoices(){
   if(!synth){ $('msg').textContent='This browser does not support read-aloud. Try Chrome, Edge or Safari.'; $('play').disabled=true; return; }
   let vs=synth.getVoices();
   if(!$('allv').checked){ const en=vs.filter(v=>/^en/i.test(v.lang)); if(en.length) vs=en; }
+  vs=vs.filter(v=>!/microsoft/i.test(v.name));   // Microsoft voices are not offered
   vs.sort((a,b)=>(a.lang.localeCompare(b.lang))||a.name.localeCompare(b.name));
   const sel=$('voice'), prev=sel.value||load('kjv-voice');
   sel.innerHTML='';
   vs.forEach(v=>sel.appendChild(new Option(`${v.name} (${v.lang})${v.localService?'':' · online'}`, v.voiceURI)));
-  if(!vs.length) sel.appendChild(new Option('Default voice',''));
+  if(!vs.length && !synth.getVoices().some(v=>/microsoft/i.test(v.name))) sel.appendChild(new Option('Default voice',''));
   addPiper(sel);
   if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
+  else if(!vs.length){ const pv=[...sel.options].find(o=>o.dataset.piper); if(pv) sel.value=pv.value; }   // no other voices: use a built-in man's voice
   const n=synth.getVoices().filter(v=>/^en/i.test(v.lang)).length;
   if(n>1) $('msg').textContent=`${n} English voices on this device. Click any verse to start reading from there.`;
   else $('msg').textContent='Only one phone voice is available here. Tap Voice and pick a built-in man’s voice at the bottom of the list: Ryan, Joe, Alan or Northern English man.';
