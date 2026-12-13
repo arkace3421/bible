@@ -290,7 +290,7 @@ main{padding-block:28px var(--player-h,190px)}
       <div class="pset" id="pset">
       <div class="field voice"><label for="voice">Voice</label><select id="voice"></select></div>
       <details class="cmdlist" id="voiceSampler"><summary>&#127911; Try all free voices</summary><p class="say">Tap <b>Try</b> to switch to a voice and hear a short sample. The voice you try last is the one that reads. Each voice downloads once (about 20&ndash;60 MB), so Wi-Fi is best.</p><ul id="vsItems"></ul></details>
-      <div class="field"><label for="rate">Speed</label><div class="range"><input id="rate" type="range" min="0.5" max="2" step="0.05" value="0.95"><output id="rateOut">0.95×</output></div></div>
+      <div class="field"><label for="rate">Speed</label><div class="range"><button id="rateDown" type="button" aria-label="A little slower" title="A little slower">&minus;</button><input id="rate" type="range" min="0.5" max="1.2" step="0.01" value="0.95"><button id="rateUp" type="button" aria-label="A little faster" title="A little faster">+</button><output id="rateOut">0.95×</output></div></div>
       <div class="field"><label for="pitch">Pitch</label><div class="range"><input id="pitch" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="pitchOut">1.00</output></div></div>
       <label class="check"><input id="cont" type="checkbox" checked> Keep reading into next chapter</label>
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
@@ -355,7 +355,7 @@ async function boot(){
   BOOKS.forEach((n,i)=>{ const o=new Option(n,i+1); (i<39?og:ng).appendChild(o); });
   bs.append(og,ng);
   try{ const s=JSON.parse(load(KEY('pos'))||'null'); if(s&&idx[s.b+':'+s.c]) cur=s; }catch(e){}
-  const r=load('kjv-rate'); if(r){ $('rate').value=r; }
+  const r=load('kjv-rate'); if(r){ $('rate').value=Math.min(1.2,Math.max(0.5,+r||0.95)).toFixed(2); store('kjv-rate',$('rate').value); }
   const pt=load('kjv-pitch'); if(pt){ $('pitch').value=pt; }
   $('allv').checked = load('kjv-allv')==='1';
   showRate();
@@ -811,10 +811,12 @@ function piperWav(text,id){
   return piperCache.get(k);
 }
 function piperStop(){ if(piperAudio){ piperAudio.onended=null; try{ piperAudio.pause(); }catch(e){} } }
+/* some phones reset or misapply the speed when a new verse loads, so set it again once the verse is really playing */
+function piperRate(){ if(!piperAudio) return; const r=Math.min(1.2,Math.max(0.5,+$('rate').value||1)); try{ piperAudio.preservesPitch=true; if('webkitPreservesPitch' in piperAudio) piperAudio.webkitPreservesPitch=true; }catch(e){} if(piperAudio.defaultPlaybackRate!==r) piperAudio.defaultPlaybackRate=r; if(piperAudio.playbackRate!==r) piperAudio.playbackRate=r; }
 function piperPlayBlob(blob,onend){
   piperStop(); if(piperUrl) URL.revokeObjectURL(piperUrl);
   piperUrl=URL.createObjectURL(blob); if(!piperAudio) piperAudio=new Audio();
-  piperAudio.src=piperUrl; piperAudio.playbackRate=+$('rate').value||1; piperAudio.onended=onend;
+  piperAudio.src=piperUrl; piperAudio.onended=onend; piperRate(); piperAudio.onplaying=piperRate; piperAudio.onloadedmetadata=piperRate;
   return piperAudio.play();
 }
 /* how to say Bible names: the reading voices get these spellings, the screen keeps the real ones. Add more pairs here. */
@@ -961,9 +963,11 @@ if(synth){ loadVoices(); synth.onvoiceschanged=loadVoices; let vt=0; const vpoll
 $('allv').onchange=()=>{ store('kjv-allv',$('allv').checked?'1':'0'); loadVoices(); };
 $('voice').onchange=()=>{ store('kjv-voice',$('voice').value); if(reading){ const p=pos; synth.cancel(); speakFrom(p);} else if(isPiper()){ synth.cancel(); piperSample(); } else { try{ synth.cancel(); const u=new SpeechSynthesisUtterance('The Lord is my shepherd; I shall not want.'); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); $('msg').textContent='Playing a sample of '+($('voice').selectedOptions[0]||{}).textContent+'. Pick another voice to hear it.'; }catch(e){} } };
 function showRate(){ $('rateOut').textContent=(+$('rate').value).toFixed(2)+'×'; $('pitchOut').textContent=(+$('pitch').value).toFixed(2); }
-$('rate').oninput=()=>{ showRate(); store('kjv-rate',$('rate').value); };
+$('rate').oninput=()=>{ showRate(); store('kjv-rate',$('rate').value); if(isPiper()) piperRate(); };
 $('pitch').oninput=()=>{ showRate(); store('kjv-pitch',$('pitch').value); };
-$('rate').onchange=$('pitch').onchange=()=>{ if(reading && !paused){ const p=pos; synth.cancel(); speakFrom(p);} };
+$('rate').onchange=$('pitch').onchange=()=>{ if(reading && !paused){ if(isPiper()){ piperRate(); return; } const p=pos; synth.cancel(); speakFrom(p);} };
+$('rateDown').onclick=()=>nudgeRate(-0.01);
+$('rateUp').onclick=()=>nudgeRate(0.01);
 
 /* ---------- reading ---------- */
 let token=0;
@@ -1123,8 +1127,8 @@ const COMMANDS=[   // longest phrases first
   ['continue', ()=>playIfStopped(), 'Playing'],
   ['play', ()=>playIfStopped(), 'Playing'],
   ['start', ()=>playIfStopped(), 'Playing'],
-  ['faster', ()=>nudgeRate(0.1), 'Faster'],
-  ['slower', ()=>nudgeRate(-0.1), 'Slower'],
+  ['faster', ()=>nudgeRate(0.05), 'Faster'],
+  ['slower', ()=>nudgeRate(-0.05), 'Slower'],
   ['save', ()=>saveProg(true), 'Saved'],
 ];
 function readFromVerse(i){ stopRead(); if(V[i][0]+':'+V[i][1]!==cur.b+':'+cur.c){ cur={b:V[i][0],c:V[i][1]}; render(false); } startAt(i); }
@@ -1152,7 +1156,7 @@ function forwardOne(){
 }
 function repeatVerse(){ if(reading&&!paused){ synth.cancel(); speakFrom(pos); } else playIfStopped(); }
 function chapterJump(d){ const wasReading=reading&&!paused; stopRead(); step(d); if(wasReading) startAt(chapterRange()[0]); }
-function nudgeRate(d){ const r=$('rate'); r.value=Math.min(2,Math.max(0.5,(+r.value)+d)).toFixed(2); r.dispatchEvent(new Event('input')); if(typeof piperAudio!=='undefined'&&piperAudio) piperAudio.playbackRate=+r.value; if(reading&&!paused&&!(typeof isPiper==='function'&&isPiper())){ synth.cancel(); speakFrom(pos); } }
+function nudgeRate(d){ const r=$('rate'); r.value=Math.min(1.2,Math.max(0.5,(+r.value)+d)).toFixed(2); r.dispatchEvent(new Event('input')); if(typeof piperRate==='function') piperRate(); if(reading&&!paused&&!(typeof isPiper==='function'&&isPiper())){ synth.cancel(); speakFrom(pos); } }
 function nowSpoken(){ const a=[]; if(reading||paused){ if(V[pos]) a.push(txt(pos)); if(V[pos-1]) a.push(txt(pos-1)); } return a.join(' ').toLowerCase(); }
 /* "Bible" is never read aloud (it is not in the Bible text), so saying it pauses the reading at once and waits for a command */
 let awaiting=false, awaitWasReading=false, awaitTimer=null;
