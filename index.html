@@ -342,7 +342,7 @@ async function boot(){
   }
   for (let i=0;i<lines.length;i++){
     const p = lines[i].split('\t'); const b=+p[0], c=+p[1];
-    V.push([b,c,+p[2],p[3].replace(/\bBs-/g,'Beth-')]);   // repair Beth- place names (Beth-el, Beth-lehem…)
+    V.push([b,c,+p[2],p[3].replace(/\bBs-/g,'Beth-').replace(/-bs-/g,'-beth-').replace(/\bIsh-boshes\b/g,'Ish-bosheth').replace(/\bKir-harasses\b/g,'Kir-haraseth').replace(/\bhasts\b/g,'hastes').replace(/\bwasts\b/g,'wastes').replace(/\bows\b/g,'owes').replace(/brothers’s/g,'brothers’')]);   // repair Beth- place names (Beth-el, Beth-lehem…)
     const k=b+':'+c; if(!idx[k]){ idx[k]=[i,i+1]; ORDER.push(k); } else idx[k][1]=i+1;
     chapCount[b] = Math.max(chapCount[b]||0, c);
   }
