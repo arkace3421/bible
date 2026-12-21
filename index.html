@@ -85,6 +85,17 @@ h1{font-family:var(--serif);font-weight:500;font-size:40px;line-height:1.1;margi
 .cmdlist li{margin:3px 0;line-height:1.35}
 .cmdlist .say{color:var(--muted)}
 .cmdlist .nm{font-size:12px;padding:3px 8px;margin:2px 2px 0 0}
+.cmdlist .nmgrid{max-height:50vh;overflow:auto;margin:6px 0 4px}
+.nmtools{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.nmtools input{flex:1 1 150px;min-width:0}
+#nmOut{width:100%;box-sizing:border-box;font:12px/1.4 var(--sans);margin:4px 0}
+.nmrow{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr;gap:4px 12px;padding:8px 2px;border-bottom:1px solid var(--line);align-items:start}
+.nmrow.mine .nmcur{color:var(--edit);font-weight:600}
+.nmc{min-width:0;overflow-wrap:anywhere}
+.nml{display:block;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.nmin{width:100%;box-sizing:border-box;padding:5px 7px;margin-bottom:2px}
+.nm.recording{background:var(--edit);border-color:var(--edit);color:var(--accent-ink)}
+@media (max-width:700px){.nmrow{grid-template-columns:1fr 1fr}}
 .msg{max-width:880px;margin:6px auto 0;font-size:12px;color:var(--muted)}
 .v.edited sup::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--edit);margin-left:3px;vertical-align:.2em}
 body.editing .v{outline:1px dashed var(--line);outline-offset:1px}
@@ -295,7 +306,7 @@ main{padding-block:28px var(--player-h,190px)}
       <label class="check"><input id="cont" type="checkbox" checked> Keep reading into next chapter</label>
       <label class="check"><input id="allv" type="checkbox"> Show all languages</label>
       <label class="check"><input id="listen" type="checkbox"> &#127908; Hands-free voice commands</label>
-      <details class="cmdlist" id="nameList"><summary>&#128264; Name pronunciations (listen and compare)</summary><p class="say">Tap <b>As written</b> to hear how the voice says the name on its own, then <b>Fixed</b> to hear the corrected way the reader now uses. Uses the voice picked above.</p><ul id="nameItems"></ul></details>
+      <details class="cmdlist" id="nameList"><summary>&#128264; Name pronunciations (listen, fix and compare)</summary><p class="say">Each name has four parts. <b>1</b> is how it is spelled in the Bible, which never changes on the page. <b>2</b> is the spelling the voice reads now. <b>3</b> is a box to try a new spelling: hear it, then save it to 2. <b>4</b> is your own recorded sample to compare against. Uses the voice picked above. Your changes and samples are kept on this device.</p><div class="nmtools"><input id="nmFind" type="search" placeholder="Find a name" aria-label="Find a name"><input id="nmNew" type="text" placeholder="Add a name or word" aria-label="Add a name or word" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="nmAdd" type="button">Add</button><button id="nmCopy" type="button">Copy my changes</button></div><p class="say" id="nmNote" role="status"></p><textarea id="nmOut" hidden readonly rows="4" aria-label="My changes"></textarea><div id="nameItems" class="nmgrid"></div></details>
       <details class="cmdlist" id="cmdList"><summary>&#127908; Voice command list</summary><ul id="cmdItems"></ul></details>
       </div>
     </div>
@@ -934,14 +945,65 @@ const SAY_AS=[
   ['Job','Jobe'],
   ['Ai','Ay-eye']
 ];
+const SAY_BASE=Object.fromEntries(SAY_AS);
 const SAY_MAP=Object.fromEntries(SAY_AS);
-const SAY_RE=new RegExp('(^|[^A-Za-z\u00C0-\u024F-])('+SAY_AS.map(p=>p[0].replace(/[-]/g,'\\-')).join('|')+')(?![A-Za-z\u00C0-\u024F])','g');
-function speakable(t){ return t.replace(SAY_RE,(m,a,w)=>a+SAY_MAP[w]); }
-/* listen-and-compare list of names */
+/* spellings changed on this device in the name list (saved under bible-sayas) */
+let SAY_MINE={}; try{ const o=JSON.parse(load('bible-sayas')||'{}'); if(o&&typeof o==='object') SAY_MINE=o; }catch(e){}
+for(const k in SAY_MINE){ if(typeof SAY_MINE[k]==='string'&&SAY_MINE[k].trim()) SAY_MAP[k]=SAY_MINE[k]; else delete SAY_MINE[k]; }
+let SAY_RE=null;
+function sayBuild(){ const ns=Object.keys(SAY_MAP).sort((a,b)=>b.length-a.length); SAY_RE=new RegExp('(^|[^A-Za-z\u00C0-\u024F-])('+ns.map(n=>n.replace(/[.*+?^${}()|[\]\\-]/g,'\\$&')).join('|')+')(?![A-Za-z\u00C0-\u024F])','g'); }
+sayBuild();
+function speakable(t){ return t.replace(SAY_RE,(m,a,w)=>a+(SAY_MAP[w]||w)); }
+/* name list: 1 Bible spelling, 2 what the voice reads, 3 try and save a new spelling, 4 your recorded sample */
 function sayTest(t){ pauseRead(); try{ if(isPiper()){ piperWav(t,piperId()).then(bl=>piperPlayBlob(bl,null)).catch(e=>{ $('msg').textContent='The built-in voice could not start. Check the internet connection.'; }); return; } synth.cancel(); const u=new SpeechSynthesisUtterance(t); const v=synth.getVoices().find(x=>x.voiceURI===$('voice').value); if(v){ u.voice=v; u.lang=v.lang; } else u.lang='en-US'; u.rate=+$('rate').value; u.pitch=+$('pitch').value; synth.speak(u); }catch(e){} }
-(function(){ const ul=$('nameItems'); if(!ul) return; const ea=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  ul.innerHTML=SAY_AS.slice().sort((a,b)=>a[0].localeCompare(b[0])).map(([n,f])=>'<li><b>'+ea(n)+'</b> <span class="say">— '+ea(f)+'</span> <button class="nm" data-t="'+ea(n)+'">&#9654; As written</button> <button class="nm" data-t="'+ea(f)+'">&#9654; Fixed</button></li>').join('');
-  ul.addEventListener('click',e=>{ const b=e.target.closest('.nm'); if(b) sayTest(b.dataset.t); }); })();
+let nmDb=null;
+function nmOpen(){ if(!nmDb) nmDb=new Promise((res,rej)=>{ try{ const q=indexedDB.open('bible-name-samples',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }catch(e){ rej(e); } }); return nmDb; }
+function nmTx(mode,fn){ return nmOpen().then(db=>new Promise((res,rej)=>{ const t=db.transaction('s',mode); const r=fn(t.objectStore('s')); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); })); }
+const nmGet=k=>nmTx('readonly',s=>s.get(k)), nmPut=(k,v)=>nmTx('readwrite',s=>s.put(v,k)), nmDel=k=>nmTx('readwrite',s=>s.delete(k)), nmKeys=()=>nmTx('readonly',s=>s.getAllKeys());
+const nmEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let nmHave=new Set(), nmRec=null, nmAudio=null, nmUrl=null;
+function nmNote(t){ $('nmNote').textContent=t; }
+function nmSaveMine(){ store('bible-sayas',JSON.stringify(SAY_MINE)); }
+function nmRow(n){ const cur=SAY_MAP[n], mine=(n in SAY_MINE), has=nmHave.has(n), e=nmEsc(n);
+  return '<div class="nmrow'+(mine?' mine':'')+'" data-n="'+e+'">'
+   +'<div class="nmc"><span class="nml">1 · In the Bible</span><b>'+e+'</b> <button class="nm" type="button" data-a="orig">&#9654; Hear</button></div>'
+   +'<div class="nmc"><span class="nml">2 · Voice reads'+(mine?' (yours)':'')+'</span><span class="nmcur">'+nmEsc(cur)+'</span> <button class="nm" type="button" data-a="cur">&#9654; Hear</button></div>'
+   +'<div class="nmc"><span class="nml">3 · Try a new spelling</span><input class="nmin" type="text" value="'+nmEsc(cur)+'" aria-label="New spelling for '+e+'" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="nm" type="button" data-a="try">&#9654; Hear</button> <button class="nm" type="button" data-a="save">Save to 2</button>'+(mine?' <button class="nm" type="button" data-a="reset">'+(SAY_BASE[n]?'Undo':'Remove')+'</button>':'')+'</div>'
+   +'<div class="nmc"><span class="nml">4 · Your sample</span><button class="nm" type="button" data-a="rec">&#9679; Record</button> <button class="nm" type="button" data-a="play"'+(has?'':' hidden')+'>&#9654; Play</button> <button class="nm" type="button" data-a="del"'+(has?'':' hidden')+'>Delete</button></div></div>'; }
+function nmPaint(){ const q=($('nmFind').value||'').trim().toLowerCase(); const ns=Object.keys(SAY_MAP).filter(n=>!q||n.toLowerCase().includes(q)||SAY_MAP[n].toLowerCase().includes(q)).sort((a,b)=>a.localeCompare(b)); $('nameItems').innerHTML=ns.map(nmRow).join('')||'<p class="say">No name matches. To add one, type it in “Add a name or word” and tap Add.</p>'; }
+function nmSwap(row,n){ const t=document.createElement('div'); t.innerHTML=nmRow(n); row.replaceWith(t.firstChild); }
+async function nmRecord(n,btn){
+  if(nmRec){ try{ nmRec.stop(); }catch(e){} return; }
+  if(!navigator.mediaDevices||!window.MediaRecorder){ nmNote('This browser cannot record. Try Chrome or Edge.'); return; }
+  pauseRead(); try{ if(synth) synth.cancel(); piperStop(); if(nmAudio) nmAudio.pause(); }catch(e){}
+  const wasListening=listenOn; if(wasListening){ listenOn=false; try{ if(rec) rec.abort(); }catch(e){} }
+  let stream; try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ nmNote('The microphone is blocked or missing. Allow the microphone for this site, then tap Record again.'); if(wasListening) startListening(); return; }
+  const chunks=[]; let tm=null; const mr=new MediaRecorder(stream); nmRec=mr;
+  mr.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+  mr.onstop=async()=>{ clearTimeout(tm); nmRec=null; stream.getTracks().forEach(t=>t.stop()); btn.innerHTML='&#9679; Record'; btn.classList.remove('recording');
+    try{ if(chunks.length){ await nmPut(n,new Blob(chunks,{type:mr.mimeType||'audio/webm'})); nmHave.add(n); const row=btn.closest('.nmrow'); if(row) row.querySelectorAll('[data-a="play"],[data-a="del"]').forEach(b=>{ b.hidden=false; }); nmNote('Saved your sample for '+n+' on this device. Tap Play to hear it.'); } else nmNote('Nothing was recorded. Tap Record and try again.'); }catch(e){ nmNote('The sample could not be saved on this device.'); }
+    if(wasListening) startListening(); };
+  mr.start(); btn.innerHTML='&#9632; Stop'; btn.classList.add('recording'); nmNote('Recording '+n+'. Say the name, then tap Stop. It stops by itself after 8 seconds.');
+  tm=setTimeout(()=>{ try{ if(mr.state!=='inactive') mr.stop(); }catch(e){} },8000);
+}
+async function nmPlay(n){ try{ const b=await nmGet(n); if(!b){ nmNote('No sample is saved for '+n+' yet.'); return; } pauseRead(); if(nmUrl) URL.revokeObjectURL(nmUrl); nmUrl=URL.createObjectURL(b); if(!nmAudio) nmAudio=new Audio(); nmAudio.src=nmUrl; await nmAudio.play(); }catch(e){ nmNote('The sample could not be played.'); } }
+(function(){ const box=$('nameItems'); if(!box) return;
+  box.addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const row=b.closest('.nmrow'), n=row.dataset.n, a=b.dataset.a, val=row.querySelector('.nmin').value.trim();
+    if(a==='orig') sayTest(n);
+    else if(a==='cur') sayTest(SAY_MAP[n]);
+    else if(a==='try'){ if(val) sayTest(val); else nmNote('Type a spelling in box 3 first.'); }
+    else if(a==='save'){ if(!val){ nmNote('Type a spelling in box 3 first.'); return; } if(val===SAY_BASE[n]) delete SAY_MINE[n]; else SAY_MINE[n]=val; SAY_MAP[n]=val; nmSaveMine(); nmSwap(row,n); nmNote('Saved. On this device the voice now reads '+n+' as “'+val+'”.'); }
+    else if(a==='reset'){ delete SAY_MINE[n]; nmSaveMine(); if(SAY_BASE[n]){ SAY_MAP[n]=SAY_BASE[n]; nmSwap(row,n); nmNote(n+' is back to “'+SAY_BASE[n]+'”.'); } else { delete SAY_MAP[n]; sayBuild(); row.remove(); nmNote(n+' was removed from the list.'); } }
+    else if(a==='rec') nmRecord(n,b);
+    else if(a==='play') nmPlay(n);
+    else if(a==='del') nmDel(n).then(()=>{ nmHave.delete(n); row.querySelectorAll('[data-a="play"],[data-a="del"]').forEach(x=>{ x.hidden=true; }); nmNote('Deleted your sample for '+n+'.'); }).catch(()=>{ nmNote('The sample could not be deleted.'); });
+  });
+  box.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.classList.contains('nmin')){ e.preventDefault(); const t=e.target.closest('.nmrow').querySelector('[data-a="try"]'); if(t) t.click(); } });
+  $('nmFind').oninput=nmPaint;
+  $('nmAdd').onclick=()=>{ const n=$('nmNew').value.trim(); if(!n){ nmNote('Type the name or word exactly as it is spelled in the Bible, then tap Add.'); return; } if(!/^[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'\u2019-]*$/.test(n)){ nmNote('Use one name or word: letters and hyphens only, no spaces.'); return; } if(!(n in SAY_MAP)){ SAY_MAP[n]=n; SAY_MINE[n]=n; nmSaveMine(); sayBuild(); } $('nmNew').value=''; $('nmFind').value=n; nmPaint(); nmNote(n+' is in the list. In box 3 type how it should sound, tap Hear, then Save to 2.'); };
+  $('nmCopy').onclick=async()=>{ const ks=Object.keys(SAY_MINE).sort((a,b)=>a.localeCompare(b)); if(!ks.length){ nmNote('You have not changed any names yet.'); return; } const t=ks.map(k=>k+' = '+SAY_MINE[k]).join('\n'); const o=$('nmOut'); o.hidden=false; o.value=t; try{ await navigator.clipboard.writeText(t); nmNote('Copied '+ks.length+(ks.length>1?' changes':' change')+'. Paste the list to Claude to make it the same for every reader.'); }catch(e){ o.focus(); o.select(); nmNote('Select the list below and copy it. Paste it to Claude to make it the same for every reader.'); } };
+  nmPaint(); nmKeys().then(k=>{ nmHave=new Set(k); nmPaint(); }).catch(()=>{});
+})();
 async function piperPlay(i,my){
   const id=piperId();
   try{
